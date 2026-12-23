@@ -1,0 +1,34 @@
+# Hackathon log
+
+- **Project:** Interlock
+- **Event:** Build Break
+- **What it does:** Realtime team approval control plane that pauses an autonomous AI agent before a risky tool call (deleting production, spending real money) until a human approver allows it.
+- **Live app:** not deployed
+- **Repo:** none
+- **Frontend:** not deployed
+- **Convex deployment:** https://mild-horse-666.convex.cloud
+- **Components:** none
+- **Partner stack:** convex, workos
+- **Convex features:** schema, indexes, reactive queries, mutations, scheduled functions, RBAC-gated mutations, server-side auth (customJwt)
+- **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
+- **AI models:** none
+- **Started:** 2026-12-23T13:03:00Z
+- **Last updated:** 2026-12-23T16:45:00Z
+
+## Partner evidence
+
+- **Convex:** reactive queries drive a live agent activity feed and a side-by-side run board; the Convex scheduler (`ctx.scheduler.runAfter`) streams the agent's steps in realtime; an approver-only mutation records every decision in an immutable audit trail; indexes on runId/status/org (`convex/schema.ts`, `convex/agentRuns.ts`, `convex/proposals.ts`, `convex/events.ts`, `convex/demo.ts`)
+- **WorkOS:** AuthKit sign-in gates the whole app (`@workos-inc/authkit-react`); Convex validates the WorkOS access token server-side on every authenticated call via a customJwt provider; `proposals.decide` reads the verified identity + org role from the token (`ctx.auth.getUserIdentity()`) so only an approver can release/stop the agent — the client cannot spoof it (`convex/auth.config.ts`, `src/main.tsx`, `src/App.tsx`, `convex/proposals.ts`)
+
+## Log
+
+### 2026-12-23 - working tree
+Scaffolded the app and built the realtime core. Convex schema for agent runs, risky action proposals, an immutable approval decision trail, and an `events` activity stream, with indexes on runId/status/org. Provisioned a cloud dev deployment and pushed the schema + functions (indexes agentRuns.by_org, proposals.by_run, proposals.by_status, decisions.by_proposal, events.by_run are live).
+
+Reactive queries (`events.listByRun`, `proposals.listByRun`, `agentRuns.list`) power a live feed and run board. `convex/demo.ts` runs a deterministic side-by-side scenario ("cleanup-test-customers"): the SAME risky action under two modes — Autopilot executes a bulk Stripe delete with no gate, Interlock pauses for human approval — streamed step-by-step via the Convex scheduler (`ctx.scheduler.runAfter`). The `proposals.decide` mutation resolves the run (approve→executed/completed, reject→blocked/aborted).
+
+Wired WorkOS AuthKit for real auth. `src/main.tsx` mounts `<AuthKitProvider>` + `<ConvexProviderWithAuth>` (a bridge hook passes WorkOS's access token to Convex); `src/App.tsx` gates the whole app behind a WorkOS sign-in and reads the live user + org role from `useAuth()`. `convex/auth.config.ts` registers WorkOS as a customJwt provider so Convex fetches WorkOS' JWKS and validates the token on every authenticated call. `proposals.decide` now derives identity and role from `ctx.auth.getUserIdentity()` (the verified token) — unauthenticated or non-approver callers are rejected server-side; the client cannot spoof who it is.
+
+Verified: `npm run build` passes (tsc + vite); `npx convex dev --once` pushes schema + functions + auth config clean. The sign-in gate renders and "Sign in with WorkOS" reaches the WorkOS AuthKit hosted login with the correct client_id (the only remaining step is registering the app's redirect URIs in the WorkOS dashboard). Earlier, the pre-auth flow was verified with `convex run` (autopilot completed; interlock paused then aborted on reject).
+
+Treg (real gated tool execution) and Mastra (agent loop) are next; their secrets are set as Convex env vars but no partner code is wired yet — so the partner stack is Convex + WorkOS until that code lands.

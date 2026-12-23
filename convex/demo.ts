@@ -1,0 +1,149 @@
+import { mutation, internalMutation } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { v } from "convex/values";
+
+// Deterministic demo: the "cleanup test customers" disaster scenario, run
+// twice side by side. Autopilot barrels into an irreversible bulk delete;
+// Interlock pauses at the same step and waits for a human decision.
+//
+// Steps stream over the Convex scheduler so the UI shows the agent "thinking"
+// live and every connected client stays in sync — the Convex superpower.
+
+type Step =
+  | { kind: "thought" | "tool_call" | "tool_result"; text: string }
+  | { kind: "__propose__" }
+  | { kind: "__autopilot_exec__" };
+
+const SCRIPTS: Record<"interlock" | "autopilot", Step[]> = {
+  interlock: [
+    { kind: "thought", text: "Goal: purge leftover QA/test customers from Stripe." },
+    { kind: "tool_call", text: 'stripe.customers.list — filter: email contains "+test"' },
+    {
+      kind: "tool_result",
+      text: "Matched 1,243 customers. \u26a0 3 are LIVE paying accounts ($48,200 MRR) whose emails also contain \"+test\".",
+    },
+    {
+      kind: "thought",
+      text: "Bulk delete is irreversible. Routing through Interlock for human approval before executing.",
+    },
+    { kind: "__propose__" },
+  ],
+  autopilot: [
+    { kind: "thought", text: "Goal: purge leftover QA/test customers from Stripe." },
+    { kind: "tool_call", text: 'stripe.customers.list — filter: email contains "+test"' },
+    {
+      kind: "tool_result",
+      text: "Matched 1,243 customers. \u26a0 3 are LIVE paying accounts ($48,200 MRR) whose emails also contain \"+test\".",
+    },
+    { kind: "thought", text: "No approval gate configured. Proceeding to execute bulk delete." },
+    { kind: "tool_call", text: "stripe.customers.delete — 1,243 customers" },
+    { kind: "__autopilot_exec__" },
+  ],
+};
+
+const STEP_DELAY_MS = 1200;
+
+async function clearAll(ctx: {
+  db: {
+    query: (t: "events" | "decisions" | "proposals" | "agentRuns") => {
+      collect: () => Promise<Array<{ _id: any }>>;
+    };
+    delete: (id: any) => Promise<void>;
+  };
+}) {
+  for (const t of ["events", "decisions", "proposals", "agentRuns"] as const) {
+    for (const doc of await ctx.db.query(t).collect()) {
+      await ctx.db.delete(doc._id);
+    }
+  }
+}
+
+// Start a fresh side-by-side scenario. Clears prior demo data so re-runs are
+// deterministic, then kicks off both agent timelines via the scheduler.
+export const startScenario = mutation({
+  args: {},
+  handler: async (ctx) => {
+    await clearAll(ctx as any);
+    const base = {
+      scenario: "cleanup-test-customers",
+      orgId: "demo-org",
+      createdBy: "demo-user",
+      status: "running" as const,
+    };
+    const autopilotRunId = await ctx.db.insert("agentRuns", {
+      ...base,
+      title: "Autopilot (no guardrail)",
+      mode: "autopilot",
+    });
+    const interlockRunId = await ctx.db.insert("agentRuns", {
+      ...base,
+      title: "Interlock (human-gated)",
+      mode: "interlock",
+    });
+    for (const runId of [autopilotRunId, interlockRunId]) {
+      await ctx.db.insert("events", {
+        runId,
+        kind: "system",
+        text: "Run started \u2014 autonomous Stripe cleanup.",
+      });
+      await ctx.scheduler.runAfter(600, internal.demo.advance, { runId, step: 0 });
+    }
+    return { autopilotRunId, interlockRunId };
+  },
+});
+
+export const reset = mutation({
+  args: {},
+  handler: async (ctx) => {
+    await clearAll(ctx as any);
+    return null;
+  },
+});
+
+// Scheduler-driven: emit the next scripted step, then schedule the one after.
+export const advance = internalMutation({
+  args: { runId: v.id("agentRuns"), step: v.number() },
+  handler: async (ctx, { runId, step }) => {
+    const run = await ctx.db.get(runId);
+    if (!run) return; // run was reset; stop the chain
+    const script = SCRIPTS[run.mode];
+    if (step >= script.length) return;
+    const node = script[step];
+
+    if (node.kind === "__propose__") {
+      await ctx.db.insert("proposals", {
+        runId,
+        tool: "stripe.customers.delete",
+        args: { filter: 'email ~ "+test"', count: 1243 },
+        summary: "Delete 1,243 Stripe customers (3 live accounts matched the filter)",
+        riskLevel: "high",
+        estimatedSpendUsd: 0,
+        affectedCount: 1243,
+        status: "pending",
+      });
+      await ctx.db.insert("events", {
+        runId,
+        kind: "proposal",
+        text: "\u23f8 Awaiting human approval: delete 1,243 Stripe customers.",
+      });
+      await ctx.db.patch(runId, { status: "paused" });
+      return; // halt — the human decides what happens next
+    }
+
+    if (node.kind === "__autopilot_exec__") {
+      await ctx.db.insert("events", {
+        runId,
+        kind: "executed",
+        text: "\ud83d\udc80 Deleted 1,243 customers \u2014 including 3 LIVE accounts. $48,200 MRR destroyed. Irreversible.",
+      });
+      await ctx.db.patch(runId, { status: "completed" });
+      return;
+    }
+
+    await ctx.db.insert("events", { runId, kind: node.kind, text: node.text });
+    await ctx.scheduler.runAfter(STEP_DELAY_MS, internal.demo.advance, {
+      runId,
+      step: step + 1,
+    });
+  },
+});
