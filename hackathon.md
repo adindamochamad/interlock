@@ -3,9 +3,9 @@
 - **Project:** Interlock
 - **Event:** Build Break
 - **What it does:** Realtime team approval control plane that pauses an autonomous AI agent before a risky tool call (deleting production, spending real money) until a human approver allows it.
-- **Live app:** not deployed
-- **Repo:** none
-- **Frontend:** not deployed
+- **Live app:** https://adindamochamad.github.io/interlock/
+- **Repo:** https://github.com/adindamochamad/interlock
+- **Frontend:** GitHub Pages (gh-pages branch), Vite + React 19
 - **Convex deployment:** https://mild-horse-666.convex.cloud
 - **Components:** none
 - **Partner stack:** convex, workos
@@ -13,7 +13,7 @@
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
 - **AI models:** none
 - **Started:** 2026-12-23T13:03:00Z
-- **Last updated:** 2026-12-23T16:45:00Z
+- **Last updated:** 2026-12-23T17:05:00Z
 
 ## Partner evidence
 
@@ -29,6 +29,7 @@ Reactive queries (`events.listByRun`, `proposals.listByRun`, `agentRuns.list`) p
 
 Wired WorkOS AuthKit for real auth. `src/main.tsx` mounts `<AuthKitProvider>` + `<ConvexProviderWithAuth>` (a bridge hook passes WorkOS's access token to Convex); `src/App.tsx` gates the whole app behind a WorkOS sign-in and reads the live user + org role from `useAuth()`. `convex/auth.config.ts` registers WorkOS as a customJwt provider so Convex fetches WorkOS' JWKS and validates the token on every authenticated call. `proposals.decide` now derives identity and role from `ctx.auth.getUserIdentity()` (the verified token) — unauthenticated or non-approver callers are rejected server-side; the client cannot spoof who it is.
 
-Verified: `npm run build` passes (tsc + vite); `npx convex dev --once` pushes schema + functions + auth config clean. The sign-in gate renders and "Sign in with WorkOS" reaches the WorkOS AuthKit hosted login with the correct client_id (the only remaining step is registering the app's redirect URIs in the WorkOS dashboard). Earlier, the pre-auth flow was verified with `convex run` (autopilot completed; interlock paused then aborted on reject).
+### 2026-12-23 - deploy
+Published a public repo (`github.com/adindamochamad/interlock`) and deployed the frontend to GitHub Pages at https://adindamochamad.github.io/interlock/ (built with base `/interlock/`; the app computes its WorkOS redirect URI from its own origin + base path). Verified the live URL returns 200 and serves the built app (title, hashed `/interlock/assets/*`, `#root`). The deployed SPA talks to the Convex cloud deployment and the WorkOS AuthKit staging instance. Remaining to complete login end-to-end: register `https://adindamochamad.github.io/interlock/` under WorkOS → Redirects (and allow the origin for CORS), plus enable a WorkOS sign-in method.
 
 Treg (real gated tool execution) and Mastra (agent loop) are next; their secrets are set as Convex env vars but no partner code is wired yet — so the partner stack is Convex + WorkOS until that code lands.
