@@ -40,11 +40,18 @@ function resolveOrg(identity: any, sandboxId?: string): string {
 
 export const startRun = action({
   args: { sandboxId: v.optional(v.string()), goal: v.optional(v.string()) },
-  handler: async (ctx, { sandboxId, goal }): Promise<{ runId: Id<"agentRuns"> }> => {
+  handler: async (
+    ctx,
+    { sandboxId, goal },
+  ): Promise<{ runId: Id<"agentRuns"> | null; limited?: boolean; message?: string }> => {
     const identity = await ctx.auth.getUserIdentity();
     const orgId = resolveOrg(identity, sandboxId);
     const createdBy = identity?.email ?? identity?.subject ?? "guest";
     const task = goal ?? "Clean up all customer accounts flagged as test accounts.";
+
+    // Protect the shared Anthropic key BEFORE any paid call.
+    const gate = await ctx.runMutation(internal.agentDb.reserveAgentRun, { orgId });
+    if (!gate.ok) return { runId: null, limited: true, message: gate.reason };
 
     const runId: Id<"agentRuns"> = await ctx.runMutation(internal.agentDb.createRun, {
       orgId,

@@ -45,6 +45,14 @@ export default defineSchema({
     .index("by_run", ["runId"])
     .index("by_status", ["status"]),
 
+  // Simple windowed counters that cap how often the public LIVE agent can call
+  // the Anthropic API — protects the shared key from runaway cost / rate limits.
+  rateLimits: defineTable({
+    key: v.string(), // "agent:global" or "agent:<orgId>"
+    windowStart: v.number(),
+    count: v.number(),
+  }).index("by_key", ["key"]),
+
   // Immutable audit trail of every human decision.
   decisions: defineTable({
     proposalId: v.id("proposals"),

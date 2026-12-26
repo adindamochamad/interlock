@@ -291,10 +291,17 @@ export default function App() {
   const requestLiveTool = useMutation(api.treg.requestLiveTool);
   const runAgent = useAction(api.agent.startRun);
   const [agentBusy, setAgentBusy] = useState(false);
+  const [agentMsg, setAgentMsg] = useState<string | null>(null);
   async function launchAgent() {
-    setAgentBusy(true);
-    try { await runAgent({ sandboxId }); } catch { /* feed shows the error */ }
-    finally { setAgentBusy(false); }
+    setAgentBusy(true); setAgentMsg(null);
+    try {
+      const res = await runAgent({ sandboxId });
+      if (res?.limited) setAgentMsg(res.message ?? "Rate limited — run the scripted scenario instead.");
+    } catch {
+      setAgentMsg("The live agent hit an error — run the scripted scenario instead.");
+    } finally {
+      setAgentBusy(false);
+    }
   }
   const [domain, setDomain] = useState("convex.dev");
   const clock = useSessionClock();
@@ -390,6 +397,10 @@ export default function App() {
 
         {!authed && (
           <div className="notice"><i className="led led-amber" /><span><b>Demo mode — no account needed.</b> You can run the scenario and reject the risky action right here; your decision is logged as <b>guest</b>. Spending real money still needs a verified WorkOS approver, and real orgs only ever see their own runs — both enforced in Convex.</span></div>
+        )}
+
+        {agentMsg && (
+          <div className="notice"><i className="led led-amber" /><span>{agentMsg}</span></div>
         )}
 
         {!hasRuns ? (
