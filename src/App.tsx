@@ -252,11 +252,16 @@ export default function App() {
   const canApprove = authed && roleCanApprove(role);
   const autopilot = runs?.find((r) => r.mode === "autopilot" && r.scenario === "cleanup-test-customers");
   const interlock = runs?.find((r) => r.mode === "interlock" && r.scenario === "cleanup-test-customers");
-  const tregRun = runs?.find((r) => r.scenario === "competitor-intel");
+  const tregRun = (runs ?? [])
+    .filter((r) => r.scenario === "competitor-intel")
+    .sort((a, b) => b._creationTime - a._creationTime)[0];
   const hasRuns = Boolean(autopilot || interlock);
   const held = runs?.filter((r) => r.status === "paused").length ?? 0;
   const averted = runs?.filter((r) => r.status === "aborted").length ?? 0;
   const activeRuns = runs?.filter((r) => r.status === "running" || r.status === "paused").length ?? 0;
+  const tregBusy = !!tregRun && (tregRun.status === "running" || tregRun.status === "paused");
+  const cleanDomain = domain.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  const domainValid = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(cleanDomain);
 
   const nav: { icon: string; label: string; active?: boolean; badge?: number; href?: string }[] = [
     { icon: "live", label: "Live", active: true },
@@ -346,8 +351,14 @@ export default function App() {
               <p>The agent requests a <b>real</b> external call through the Treg Convex component. Interlock holds it; on release, Convex runs it under a <span className="chip-mini">$0.05</span> ceiling and logs the receipt.</p>
             </div>
             <div className="gov-input">
-              <input className="inp" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="domain · e.g. convex.dev" />
-              <button className="btn btn-primary" onClick={() => requestLiveTool({ domain })}>Request tool run</button>
+              <div className="gov-field">
+                <input className="inp" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="domain · e.g. convex.dev" />
+                {domain.trim() && !domainValid && <span className="field-err">Enter a valid domain, e.g. convex.dev</span>}
+              </div>
+              <button className="btn btn-primary" disabled={!domainValid || tregBusy}
+                onClick={() => requestLiveTool({ domain: cleanDomain })}>
+                {tregBusy ? "Request pending…" : "Request tool run"}
+              </button>
             </div>
           </div>
           {tregRun && <TregPanel run={tregRun} authed={authed} canApprove={canApprove} onSignIn={signIn} />}

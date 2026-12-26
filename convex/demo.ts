@@ -58,12 +58,27 @@ async function clearAll(ctx: {
   }
 }
 
+// Clear only ONE scenario's runs (and their events/proposals/decisions) so a
+// side-by-side re-run doesn't wipe unrelated runs (e.g. a pending Treg request).
+async function clearScenario(ctx: any, scenario: string) {
+  const runs = await ctx.db.query("agentRuns").collect();
+  const runIds = new Set(runs.filter((r: any) => r.scenario === scenario).map((r: any) => r._id));
+  for (const e of await ctx.db.query("events").collect())
+    if (runIds.has(e.runId)) await ctx.db.delete(e._id);
+  const propIds = new Set<any>();
+  for (const p of await ctx.db.query("proposals").collect())
+    if (runIds.has(p.runId)) { propIds.add(p._id); await ctx.db.delete(p._id); }
+  for (const d of await ctx.db.query("decisions").collect())
+    if (propIds.has(d.proposalId)) await ctx.db.delete(d._id);
+  for (const id of runIds) await ctx.db.delete(id);
+}
+
 // Start a fresh side-by-side scenario. Clears prior demo data so re-runs are
 // deterministic, then kicks off both agent timelines via the scheduler.
 export const startScenario = mutation({
   args: {},
   handler: async (ctx) => {
-    await clearAll(ctx as any);
+    await clearScenario(ctx as any, "cleanup-test-customers");
     const base = {
       scenario: "cleanup-test-customers",
       orgId: "demo-org",
