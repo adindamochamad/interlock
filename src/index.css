@@ -155,8 +155,11 @@ body {
 .link-active { background: var(--coral); }
 .link-gate { background: var(--amber); }
 .link-danger { background: var(--red); }
-/* the narrow (Autopilot) column: tighten nodes so the whole chain fits */
-.panel-danger .node { padding: 7px 9px; gap: 7px; }
+/* the narrow (Autopilot) column: wrap into a tidy 2x2 instead of clipping.
+   Connectors are dropped when wrapped so no line dangles at a row edge. */
+.panel-danger .flow-track { flex-wrap: wrap; overflow-x: visible; gap: 8px; justify-content: flex-start; }
+.panel-danger .link { display: none; }
+.panel-danger .node { flex: 1 1 calc(50% - 8px); padding: 7px 9px; gap: 7px; }
 .panel-danger .node-ic { width: 23px; height: 23px; border-radius: 7px; }
 .panel-danger .node-ic svg { width: 13px; height: 13px; }
 .panel-danger .node-txt b { font-size: 11.5px; }
