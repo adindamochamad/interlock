@@ -29,6 +29,7 @@ export default defineSchema({
     estimatedSpendUsd: v.number(), // from Treg spend-cap metadata
     affectedCount: v.number(),
     simulated: v.optional(v.boolean()), // false = really execute via Treg on approve
+    confidence: v.optional(v.number()), // agent's self-reported confidence (0..1)
     status: v.union(
       v.literal("pending"),
       v.literal("approved"),

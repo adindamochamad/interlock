@@ -119,6 +119,7 @@ export const advance = internalMutation({
         riskLevel: "high",
         estimatedSpendUsd: 0,
         affectedCount: 1243,
+        confidence: 0.62,
         status: "pending",
       });
       await ctx.db.insert("events", {

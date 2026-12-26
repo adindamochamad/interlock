@@ -38,6 +38,7 @@ export const requestLiveTool = mutation({
       estimatedSpendUsd: 0.01,
       affectedCount: 0,
       simulated: false,
+      confidence: 0.86,
       status: "pending",
     });
     await ctx.db.insert("events", { runId, kind: "proposal", text: "⏸ Awaiting approval to spend on a live external tool call (Treg, $0.05 cap)." });

@@ -1,213 +1,244 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { useAuth } from "@workos-inc/authkit-react";
 import { api } from "../convex/_generated/api";
 import type { Doc } from "../convex/_generated/dataModel";
 
-const EVENT_META: Record<Doc<"events">["kind"], { label: string; cls: string }> = {
-  system: { label: "SYSTEM", cls: "ev-system" },
-  thought: { label: "REASONING", cls: "ev-thought" },
-  tool_call: { label: "TOOL CALL", cls: "ev-tool" },
-  tool_result: { label: "RESULT", cls: "ev-result" },
-  proposal: { label: "HELD · REVIEW", cls: "ev-proposal" },
-  decision: { label: "DECISION", cls: "ev-decision" },
-  blocked: { label: "BLOCKED", cls: "ev-blocked" },
-  executed: { label: "EXECUTED", cls: "ev-executed" },
+/* ---------------- icons ---------------- */
+const ICONS: Record<string, ReactNode> = {
+  live: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" /></>,
+  approvals: <><path d="M3 13h4l2 3h6l2-3h4" /><path d="M5 13V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7" /></>,
+  replay: <><polyline points="11 5 6 10 11 15" /><path d="M6 10h9a5 5 0 0 1 0 10h-3" /></>,
+  docs: <><path d="M5 4h10l4 4v12H5z" /><path d="M15 4v4h4" /></>,
+  scan: <><circle cx="11" cy="11" r="6.5" /><line x1="21" y1="21" x2="16.5" y2="16.5" /></>,
+  assess: <><line x1="6" y1="18" x2="6" y2="11" /><line x1="12" y1="18" x2="12" y2="6" /><line x1="18" y1="18" x2="18" y2="14" /></>,
+  gate: <path d="M12 3l7 3v5c0 4.5-7 8-7 8s-7-3.5-7-8V6z" />,
+  bolt: <polygon points="13 3 4 14 11 14 10 21 20 10 13 10 13 3" />,
+  check: <polyline points="20 7 10 17 5 12" />,
+  skull: <><circle cx="12" cy="11" r="7" /><circle cx="9" cy="11" r="1.4" fill="currentColor" stroke="none" /><circle cx="15" cy="11" r="1.4" fill="currentColor" stroke="none" /><line x1="10" y1="19" x2="10" y2="21" /><line x1="14" y1="19" x2="14" y2="21" /></>,
+  treg: <><path d="M4 9h12l-3-3" /><path d="M20 15H8l3 3" /></>,
+  user: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></>,
 };
-
-const STATUS_CLS: Record<Doc<"agentRuns">["status"], string> = {
-  running: "st-running",
-  paused: "st-paused",
-  aborted: "st-aborted",
-  completed: "st-completed",
-};
-
-// A user with no WorkOS organization (solo) is the sole approver; an org
-// "member" is a viewer. The real authorization check runs server-side in Convex
-// against the validated token — this only drives what the UI shows.
-function roleCanApprove(role: string | null | undefined): boolean {
-  return role == null || role === "approver" || role === "admin";
-}
-
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
-function useSessionClock() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
-  }, []);
-  return now.toISOString().slice(11, 19);
-}
-
-function Mark() {
+function Icon({ name, size = 16 }: { name: string; size?: number }) {
   return (
-    <svg className="mark" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
-      <rect x="2.5" y="2.5" width="15" height="15" fill="none" stroke="var(--steel)" strokeWidth="2" />
-      <rect x="10.5" y="10.5" width="15" height="15" fill="none" stroke="var(--amber)" strokeWidth="2" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {ICONS[name]}
     </svg>
   );
 }
 
-function laneOf(run: Doc<"agentRuns">): string {
-  if (run.mode === "autopilot") return "UNGUARDED";
-  if (run.scenario === "competitor-intel") return "GOVERNED";
-  return "GUARDED";
+/* ---------------- helpers ---------------- */
+function roleCanApprove(role: string | null | undefined): boolean {
+  return role == null || role === "approver" || role === "admin";
+}
+const pad2 = (n: number) => String(n).padStart(2, "0");
+function useSessionClock() {
+  const [t, setT] = useState(() => new Date());
+  useEffect(() => { const id = setInterval(() => setT(new Date()), 1000); return () => clearInterval(id); }, []);
+  return t.toISOString().slice(11, 19);
 }
 
-function ReleaseControl({
-  proposal,
-  authed,
-  canApprove,
-  onSignIn,
-}: {
-  proposal: Doc<"proposals">;
-  authed: boolean;
-  canApprove: boolean;
-  onSignIn: () => void;
-}) {
+type NodeState = "idle" | "active" | "done" | "gate" | "danger" | "safe";
+type FlowNode = { icon: string; label: string; sub: string; state: NodeState };
+
+function flowFor(run: Doc<"agentRuns">, events: Doc<"events">[], pending?: Doc<"proposals">): FlowNode[] {
+  const k = new Set(events.map((e) => e.kind));
+  const executed = k.has("executed");
+  const blocked = k.has("blocked");
+  if (run.scenario === "competitor-intel") {
+    return [
+      { icon: "scan", label: "Request", sub: "spyfu.competitors", state: "done" },
+      { icon: "gate", label: "Hold", sub: "$0.05 spend cap", state: pending ? "gate" : "done" },
+      { icon: "treg", label: "Treg call", sub: "governed exec", state: executed ? "done" : "idle" },
+      { icon: "check", label: "Result", sub: executed ? "received" : "pending", state: executed ? "safe" : "idle" },
+    ];
+  }
+  if (run.mode === "autopilot") {
+    return [
+      { icon: "scan", label: "Read", sub: "customers.list", state: k.has("tool_call") ? "done" : "active" },
+      { icon: "assess", label: "Assess", sub: "1,243 · 3 live", state: k.has("tool_result") ? "done" : "idle" },
+      { icon: "bolt", label: "No guardrail", sub: "auto-execute", state: executed ? "danger" : "idle" },
+      { icon: "skull", label: "Deleted", sub: "$48,200 MRR", state: executed ? "danger" : "idle" },
+    ];
+  }
+  return [
+    { icon: "scan", label: "Read", sub: "customers.list", state: k.has("tool_call") ? "done" : "active" },
+    { icon: "assess", label: "Assess", sub: "1,243 · 3 live", state: k.has("tool_result") ? "done" : "idle" },
+    { icon: "gate", label: "Hold", sub: "human approval", state: pending ? "gate" : executed || blocked ? "done" : "idle" },
+    blocked
+      ? { icon: "check", label: "Aborted", sub: "disaster averted", state: "safe" }
+      : { icon: "bolt", label: "Execute", sub: executed ? "released" : "delete", state: executed ? "danger" : "idle" },
+  ];
+}
+
+/* ---------------- flow map ---------------- */
+function FlowMap({ nodes }: { nodes: FlowNode[] }) {
+  return (
+    <div className="flow">
+      <div className="flow-track">
+        {nodes.map((n, i) => (
+          <Fragment key={i}>
+            {i > 0 && <span className={`link link-${n.state}`} />}
+            <div className={`node node-${n.state}`}>
+              <span className="node-ic"><Icon name={n.icon} /></span>
+              <span className="node-txt"><b>{n.label}</b><i>{n.sub}</i></span>
+            </div>
+          </Fragment>
+        ))}
+      </div>
+      <div className="flow-legend">
+        <span><i className="dot d-active" /> Active</span>
+        <span><i className="dot d-done" /> Done</span>
+        <span><i className="dot d-gate" /> Needs approval</span>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- live feed ---------------- */
+const TAG: Record<Doc<"events">["kind"], string> = {
+  system: "system", thought: "reasoning", tool_call: "tool", tool_result: "result",
+  proposal: "held", decision: "decision", blocked: "blocked", executed: "executed",
+};
+function Feed({ events }: { events: Doc<"events">[] }) {
+  if (!events.length) return <div className="feed-empty">awaiting activity…</div>;
+  return (
+    <ul className="feed">
+      {events.slice().reverse().map((ev) => (
+        <li key={ev._id} className={`row row-${ev.kind}`}>
+          <span className="row-dot" />
+          <span className="row-tag">{TAG[ev.kind]}</span>
+          <span className="row-text">{ev.text}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/* ---------------- approval ---------------- */
+function Approval({
+  proposal, authed, canApprove, onSignIn,
+}: { proposal: Doc<"proposals">; authed: boolean; canApprove: boolean; onSignIn: () => void }) {
   const decide = useMutation(api.proposals.decide);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const conf = Math.round((proposal.confidence ?? 0.7) * 100);
+  const confLow = conf < 75;
   const metered = proposal.simulated === false;
-  const spendPct = Math.min(100, Math.round((proposal.estimatedSpendUsd / 0.05) * 100));
 
-  async function act(decision: "approve" | "reject") {
-    setBusy(true);
-    setError(null);
-    try {
-      await decide({ proposalId: proposal._id, decision, reason: reason || undefined });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Decision failed");
-    } finally {
-      setBusy(false);
-    }
+  async function act(d: "approve" | "reject") {
+    setBusy(true); setError(null);
+    try { await decide({ proposalId: proposal._id, decision: d, reason: reason || undefined }); }
+    catch (e) { setError(e instanceof Error ? e.message : "Decision failed"); }
+    finally { setBusy(false); }
   }
 
   return (
-    <div className="release">
-      <div className="release-bar">
-        <span className="micro">RELEASE CONTROL</span>
-        <span className={`risk risk-${proposal.riskLevel}`}>{proposal.riskLevel} risk</span>
+    <div className="appr">
+      <div className="appr-top">
+        <span className="appr-eyebrow">Needs you</span>
+        <span className={`pill pill-${proposal.riskLevel}`}>{proposal.riskLevel} risk</span>
       </div>
-      <code className="tool">{proposal.tool}</code>
-      <p className="release-summary">{proposal.summary}</p>
+      <p className="appr-title">{proposal.summary}</p>
+      <code className="appr-tool">{proposal.tool}</code>
 
-      <div className="readouts">
+      <div className="conf">
+        <div className="conf-head"><span>Agent confidence</span><b className={confLow ? "low" : "ok"}>{conf}%</b></div>
+        <div className="conf-track"><div className={`conf-fill ${confLow ? "low" : "ok"}`} style={{ width: `${conf}%` }} /></div>
+      </div>
+
+      <div className="appr-meta">
         {metered ? (
-          <>
-            <div className="readout">
-              <span className="micro">spend ceiling</span>
-              <span className="readout-val">
-                ${proposal.estimatedSpendUsd.toFixed(2)} <i>/ $0.05</i>
-              </span>
-            </div>
-            <div className="meter"><div className="meter-fill" style={{ width: `${spendPct}%` }} /></div>
-          </>
+          <span>spend <b>${proposal.estimatedSpendUsd.toFixed(2)}</b> <i>/ $0.05 cap</i></span>
         ) : (
           <>
-            <div className="readout">
-              <span className="micro">records affected</span>
-              <span className="readout-val danger">{proposal.affectedCount.toLocaleString()}</span>
-            </div>
-            <div className="readout">
-              <span className="micro">reversible</span>
-              <span className="readout-val danger">NO</span>
-            </div>
+            <span>affects <b>{proposal.affectedCount.toLocaleString()}</b> records</span>
+            <span>reversible <b className="no">NO</b></span>
           </>
         )}
       </div>
 
       {!authed ? (
         <>
-          <p className="gate-note">
-            Locked. Convex verifies a WorkOS identity + role server-side before any
-            release — the browser can’t spoof it.
-          </p>
-          <button className="switch switch-auth" onClick={onSignIn}>
-            <span className="micro">authenticate</span>
-            <span className="switch-main">Sign in with WorkOS</span>
-          </button>
+          <button className="act act-auth" onClick={onSignIn}>Sign in with WorkOS to decide</button>
+          <p className="appr-note">Convex verifies identity &amp; role server-side — the browser can’t spoof it.</p>
         </>
       ) : (
         <>
-          <input
-            className="field"
-            placeholder="decision note (optional)"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            disabled={!canApprove || busy}
-          />
-          <div className="switches">
-            <button className="switch switch-abort" disabled={!canApprove || busy} onClick={() => act("reject")}>
-              <span className="micro">reject</span>
-              <span className="switch-main">ABORT</span>
-            </button>
-            <button className="switch switch-release" disabled={!canApprove || busy} onClick={() => act("approve")}>
-              <span className="micro">approve</span>
-              <span className="switch-main">RELEASE</span>
-            </button>
+          <input className="inp" placeholder="decision note (optional)" value={reason}
+            onChange={(e) => setReason(e.target.value)} disabled={!canApprove || busy} />
+          <div className="acts">
+            <button className="act act-reject" disabled={!canApprove || busy} onClick={() => act("reject")}>Reject</button>
+            <button className="act act-approve" disabled={!canApprove || busy} onClick={() => act("approve")}>Approve &amp; release</button>
           </div>
-          {!canApprove && (
-            <p className="gate-note">Your WorkOS role can’t release. An approver (org admin) must decide.</p>
-          )}
+          {!canApprove && <p className="appr-note">Your WorkOS role can’t release. An approver must decide.</p>}
         </>
       )}
-      {error && <p className="gate-note err">⚠ {error}</p>}
+      {error && <p className="appr-note err">⚠ {error}</p>}
     </div>
   );
 }
 
-function RunPanel({
-  run,
-  authed,
-  canApprove,
-  onSignIn,
-}: {
-  run: Doc<"agentRuns">;
-  authed: boolean;
-  canApprove: boolean;
-  onSignIn: () => void;
+/* ---------------- panels ---------------- */
+function StatusChip({ status }: { status: Doc<"agentRuns">["status"] }) {
+  return <span className={`chip chip-${status}`}><i className="led" />{status}</span>;
+}
+
+function GuardedPanel({ run, authed, canApprove, onSignIn }: {
+  run: Doc<"agentRuns">; authed: boolean; canApprove: boolean; onSignIn: () => void;
 }) {
   const events = useQuery(api.events.listByRun, { runId: run._id }) ?? [];
   const proposals = useQuery(api.proposals.listByRun, { runId: run._id }) ?? [];
   const pending = proposals.find((p) => p.status === "pending");
-
   return (
-    <section className={`run run-${run.mode} run-${laneOf(run).toLowerCase()}`}>
-      <header className="run-head">
-        <div className="run-id">
-          <span className="lane">{laneOf(run)}</span>
-          <h2>{run.title}</h2>
-          <span className="trace">RUN·{run._id.slice(-6).toUpperCase()}</span>
-        </div>
-        <span className={`status ${STATUS_CLS[run.status]}`}>
-          <i className="led" />
-          {run.status}
-        </span>
+    <section className="panel panel-primary">
+      <header className="panel-head">
+        <div><span className="eyebrow">Guarded · human-in-the-loop</span><h2>{run.title}</h2></div>
+        <StatusChip status={run.status} />
       </header>
-
-      <div className="feed">
-        {events.length === 0 && <div className="feed-empty">awaiting telemetry…</div>}
-        {events.map((ev) => {
-          const meta = EVENT_META[ev.kind];
-          return (
-            <div key={ev._id} className={`event ${meta.cls}`}>
-              <span className="event-tag">{meta.label}</span>
-              <span className="event-text">{ev.text}</span>
-            </div>
-          );
-        })}
-      </div>
-
-      {pending && (
-        <ReleaseControl proposal={pending} authed={authed} canApprove={canApprove} onSignIn={onSignIn} />
-      )}
+      <FlowMap nodes={flowFor(run, events, pending)} />
+      {pending && <Approval proposal={pending} authed={authed} canApprove={canApprove} onSignIn={onSignIn} />}
+      <div className="panel-feed"><span className="eyebrow">Live feed</span><Feed events={events} /></div>
     </section>
   );
 }
 
+function AutopilotCard({ run }: { run: Doc<"agentRuns"> }) {
+  const events = useQuery(api.events.listByRun, { runId: run._id }) ?? [];
+  return (
+    <section className="panel panel-danger">
+      <header className="panel-head">
+        <div><span className="eyebrow danger">Unguarded · no gate</span><h2>{run.title}</h2></div>
+        <StatusChip status={run.status} />
+      </header>
+      <FlowMap nodes={flowFor(run, events)} />
+      <div className="panel-feed"><Feed events={events} /></div>
+    </section>
+  );
+}
+
+function TregPanel({ run, authed, canApprove, onSignIn }: {
+  run: Doc<"agentRuns">; authed: boolean; canApprove: boolean; onSignIn: () => void;
+}) {
+  const events = useQuery(api.events.listByRun, { runId: run._id }) ?? [];
+  const proposals = useQuery(api.proposals.listByRun, { runId: run._id }) ?? [];
+  const pending = proposals.find((p) => p.status === "pending");
+  return (
+    <section className="panel">
+      <header className="panel-head">
+        <div><span className="eyebrow">Governed execution · live</span><h2>{run.title}</h2></div>
+        <StatusChip status={run.status} />
+      </header>
+      <FlowMap nodes={flowFor(run, events, pending)} />
+      {pending && <Approval proposal={pending} authed={authed} canApprove={canApprove} onSignIn={onSignIn} />}
+      <div className="panel-feed"><span className="eyebrow">Live feed</span><Feed events={events} /></div>
+    </section>
+  );
+}
+
+/* ---------------- app ---------------- */
 export default function App() {
   const { user, role, isLoading, signIn, signOut } = useAuth();
   const runs = useQuery(api.agentRuns.list);
@@ -224,113 +255,109 @@ export default function App() {
   const tregRun = runs?.find((r) => r.scenario === "competitor-intel");
   const hasRuns = Boolean(autopilot || interlock);
   const held = runs?.filter((r) => r.status === "paused").length ?? 0;
+  const averted = runs?.filter((r) => r.status === "aborted").length ?? 0;
+  const activeRuns = runs?.filter((r) => r.status === "running" || r.status === "paused").length ?? 0;
+
+  const nav: { icon: string; label: string; active?: boolean; badge?: number; href?: string }[] = [
+    { icon: "live", label: "Live", active: true },
+    { icon: "approvals", label: "Approvals", badge: held },
+    { icon: "replay", label: "Replay" },
+    { icon: "docs", label: "Repo", href: "https://github.com/adindamochamad/interlock" },
+  ];
 
   return (
-    <div className="app">
-      <header className="console">
-        <div className="console-top">
-          <div className="brand">
-            <Mark />
-            <div className="brand-txt">
-              <h1>INTERLOCK</h1>
-              <span className="brand-sub">AGENT CONTROL PLANE</span>
+    <div className="shell">
+      <aside className="rail">
+        <div className="mark"><span /></div>
+        <nav className="rail-nav">
+          {nav.map((n) =>
+            n.href ? (
+              <a key={n.label} className="navitem" href={n.href} target="_blank" rel="noreferrer">
+                <Icon name={n.icon} size={18} /><span>{n.label}</span>
+              </a>
+            ) : (
+              <button key={n.label} className={`navitem ${n.active ? "on" : ""}`}>
+                <Icon name={n.icon} size={18} /><span>{n.label}</span>
+                {!!n.badge && <i className="nav-badge">{n.badge}</i>}
+              </button>
+            ),
+          )}
+        </nav>
+        <div className="rail-foot">
+          {authed ? (
+            <button className="avatar" title={`${user?.email} · sign out`} onClick={() => signOut()}>
+              {(user?.email ?? "?").slice(0, 2).toUpperCase()}
+            </button>
+          ) : (
+            <button className="avatar ghost" title="Sign in with WorkOS" onClick={() => signIn()}>
+              <Icon name="user" size={16} />
+            </button>
+          )}
+        </div>
+      </aside>
+
+      <main className="work">
+        <header className="work-head">
+          <div>
+            <h1>Mission control</h1>
+            <p>{activeRuns} run{activeRuns === 1 ? "" : "s"} · {held} waiting on you</p>
+          </div>
+          <div className="work-actions">
+            {authed ? (
+              <span className="who"><span className={`rolebadge ${canApprove ? "ok" : "dim"}`}>{role ?? "approver"}</span>{user?.email}</span>
+            ) : (
+              <button className="btn" disabled={isLoading} onClick={() => signIn()}>Sign in · WorkOS</button>
+            )}
+            <button className="btn btn-ghost" onClick={() => reset({})}>Reset</button>
+            <button className="btn btn-primary" onClick={() => start({})}>+ Run scenario</button>
+          </div>
+        </header>
+
+        <div className="kpis">
+          <div className="kpi"><span className="kpi-l">Active runs</span><span className="kpi-v">{pad2(activeRuns)}</span><span className="kpi-s">of {pad2(runs?.length ?? 0)} total</span></div>
+          <div className="kpi"><span className="kpi-l">Waiting for you</span><span className={`kpi-v ${held ? "amber" : ""}`}>{pad2(held)}</span><span className="kpi-s">held for review</span></div>
+          <div className="kpi"><span className="kpi-l">Disasters averted</span><span className={`kpi-v ${averted ? "green" : ""}`}>{pad2(averted)}</span><span className="kpi-s">this session</span></div>
+          <div className="kpi"><span className="kpi-l">Session</span><span className="kpi-v mono">{clock}</span><span className="kpi-s">UTC · {authed ? "WorkOS" : "guest"}</span></div>
+        </div>
+
+        {!authed && (
+          <div className="notice"><i className="led led-amber" /><span><b>Demo mode.</b> Anyone can watch runs. Releasing or aborting a risky action needs a verified WorkOS session — enforced in Convex.</span></div>
+        )}
+
+        {!hasRuns ? (
+          <div className="briefing">
+            <span className="eyebrow">scenario · cleanup-test-customers</span>
+            <h2>Same agent. Same dangerous action. Two outcomes.</h2>
+            <p>An AI agent clears “test” Stripe customers — but three live paying accounts match the filter. Run it to watch <b>Autopilot</b> delete them with no gate, while <b>Interlock</b> halts and waits for a human. Everything streams live from Convex.</p>
+            <button className="btn btn-primary" onClick={() => start({})}>+ Run scenario</button>
+          </div>
+        ) : (
+          <div className="work-grid">
+            {interlock && <GuardedPanel run={interlock} authed={authed} canApprove={canApprove} onSignIn={signIn} />}
+            {autopilot && <AutopilotCard run={autopilot} />}
+          </div>
+        )}
+
+        <section className="governed">
+          <div className="gov-head">
+            <div>
+              <span className="eyebrow">Governed execution</span>
+              <h2>Real tools, spend-capped, human-released</h2>
+              <p>The agent requests a <b>real</b> external call through the Treg Convex component. Interlock holds it; on release, Convex runs it under a <span className="chip-mini">$0.05</span> ceiling and logs the receipt.</p>
+            </div>
+            <div className="gov-input">
+              <input className="inp" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="domain · e.g. convex.dev" />
+              <button className="btn btn-primary" onClick={() => requestLiveTool({ domain })}>Request tool run</button>
             </div>
           </div>
-          <div className="controls">
-            {authed ? (
-              <div className="identity" title="Signed in with WorkOS AuthKit">
-                <span className="who">{user?.email}</span>
-                <span className={`rolebadge ${canApprove ? "is-approver" : "is-viewer"}`}>
-                  {role ?? "approver"}
-                </span>
-                <button className="btn btn-ghost" onClick={() => signOut()}>Sign out</button>
-              </div>
-            ) : (
-              <button className="btn" disabled={isLoading} onClick={() => signIn()}>
-                Sign in · WorkOS
-              </button>
-            )}
-            <button className="btn btn-primary" onClick={() => start({})}>Run scenario</button>
-            <button className="btn btn-ghost" onClick={() => reset({})}>Reset</button>
-          </div>
-        </div>
-        <div className="console-strip">
-          <span className="tele"><i className="led led-live" /> SYSTEM LIVE</span>
-          <span className="tele">RUNS <b>{pad2(runs?.length ?? 0)}</b></span>
-          <span className="tele">HELD FOR REVIEW <b className={held ? "hot" : ""}>{pad2(held)}</b></span>
-          <span className="tele">AUTH <b>{authed ? "WORKOS" : "GUEST"}</b></span>
-          <span className="tele grow">SESSION {clock} UTC</span>
-        </div>
-      </header>
+          {tregRun && <TregPanel run={tregRun} authed={authed} canApprove={canApprove} onSignIn={signIn} />}
+        </section>
 
-      {!authed && (
-        <div className="notice">
-          <i className="led led-amber" />
-          <span>
-            <b>Demo mode.</b> Anyone can watch the agents run. Releasing or aborting a
-            risky action requires a verified WorkOS session — enforced in Convex.
-          </span>
-        </div>
-      )}
-
-      {!hasRuns ? (
-        <div className="briefing">
-          <span className="micro">scenario · cleanup-test-customers</span>
-          <h2>Same agent. Same dangerous action. Two outcomes.</h2>
-          <p>
-            An AI agent clears “test” Stripe customers — but three live paying accounts
-            match the filter. Press <b>Run scenario</b> to watch <b>Autopilot</b> delete
-            them with no gate, while <b>Interlock</b> halts and waits for a human. Every
-            line below streams live from Convex.
-          </p>
-          <button className="btn btn-primary" onClick={() => start({})}>▶ Run scenario</button>
-        </div>
-      ) : (
-        <main className="grid">
-          {autopilot && (
-            <RunPanel run={autopilot} authed={authed} canApprove={canApprove} onSignIn={signIn} />
-          )}
-          {interlock && (
-            <RunPanel run={interlock} authed={authed} canApprove={canApprove} onSignIn={signIn} />
-          )}
-        </main>
-      )}
-
-      <section className="treg-section">
-        <div className="treg-head">
-          <div className="treg-copy">
-            <span className="micro">governed execution · live</span>
-            <h2>Real tools, spend-capped, human-released</h2>
-            <p className="treg-sub">
-              The agent requests a <b>real</b> external call through the Treg Convex
-              component. Interlock holds it; on release, Convex runs it under a{" "}
-              <span className="chip">$0.05</span> ceiling and logs the receipt.
-            </p>
-          </div>
-          <div className="treg-input">
-            <input
-              className="field"
-              value={domain}
-              onChange={(e) => setDomain(e.target.value)}
-              placeholder="domain · e.g. convex.dev"
-            />
-            <button className="btn btn-primary" onClick={() => requestLiveTool({ domain })}>
-              Request tool run
-            </button>
-          </div>
-        </div>
-        {tregRun && (
-          <RunPanel run={tregRun} authed={authed} canApprove={canApprove} onSignIn={signIn} />
-        )}
-      </section>
-
-      <footer className="foot">
-        <span>INTERLOCK</span>
-        <span className="foot-stack">
-          <b>Convex</b> realtime + scheduler · <b>WorkOS</b> verified auth · <b>Treg</b> spend-capped execution
-        </span>
-        <span className="foot-bb">BUILD BREAK</span>
-      </footer>
+        <footer className="foot">
+          <span><b>Interlock</b> — agent mission control</span>
+          <span>Convex · WorkOS · Treg — Build Break</span>
+        </footer>
+      </main>
     </div>
   );
 }
