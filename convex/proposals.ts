@@ -1,11 +1,31 @@
 import { query, mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
 
-// Realtime: all screens subscribe to the pending/decided proposals for a run.
+// The public demo sandbox. Runs created by the unauthenticated demo buttons
+// live here so anyone (a judge, with no account) can watch the whole story.
+// Everything outside this sandbox is strictly scoped to the caller's WorkOS org.
+export const DEMO_ORG = "demo-org";
+
+type Claims = { role?: string | null; orgId?: string | null; org_id?: string | null };
+
+// The org a caller acts in: their WorkOS organization, or a private per-user org
+// when they have none. Used to scope every read and every decision.
+export function actorOrgOf(identity: { subject: string } & Claims): string {
+  return identity.orgId ?? identity.org_id ?? `user:${identity.subject}`;
+}
+
+// Realtime: all screens subscribe to the proposals for a run they can see.
 export const listByRun = query({
   args: { runId: v.id("agentRuns") },
   handler: async (ctx, { runId }) => {
+    const run = await ctx.db.get(runId);
+    if (!run) return [];
+    if (run.orgId !== DEMO_ORG) {
+      const identity = await ctx.auth.getUserIdentity();
+      if (!identity || actorOrgOf(identity as never) !== run.orgId) return [];
+    }
     return await ctx.db
       .query("proposals")
       .withIndex("by_run", (q) => q.eq("runId", runId))
@@ -14,19 +34,28 @@ export const listByRun = query({
   },
 });
 
-// The team board: every proposal currently waiting on a human.
+// Everything currently waiting on a human, scoped to what the caller may see.
 export const pending = query({
   args: {},
   handler: async (ctx) => {
-    return await ctx.db
+    const identity = await ctx.auth.getUserIdentity();
+    const actorOrg = identity ? actorOrgOf(identity as never) : null;
+    const open = await ctx.db
       .query("proposals")
       .withIndex("by_status", (q) => q.eq("status", "pending"))
       .collect();
+    const visible: Doc<"proposals">[] = [];
+    for (const p of open) {
+      const run = await ctx.db.get(p.runId);
+      if (!run) continue;
+      if (run.orgId === DEMO_ORG || run.orgId === actorOrg) visible.push(p);
+    }
+    return visible;
   },
 });
 
-// Called by the agent (Mastra) when it hits a risky Treg tool call.
-// Writing a pending proposal pauses the run — the agent then waits on this state.
+// Called by the agent when it hits a risky tool call. Writing a pending
+// proposal pauses the run — the agent then waits on this state.
 export const propose = mutation({
   args: {
     runId: v.id("agentRuns"),
@@ -49,9 +78,66 @@ export const propose = mutation({
   },
 });
 
-// Human decision. Identity and role are taken from the WorkOS access token
-// that Convex validated server-side (see convex/auth.config.ts) — the client
-// cannot spoof who it is or what role it holds. Only an approver may decide.
+// Shared outcome writer: records the audit row and resolves the run.
+async function applyDecision(
+  ctx: any,
+  proposal: Doc<"proposals">,
+  proposalId: Id<"proposals">,
+  decision: "approve" | "reject",
+  actorId: string,
+  actorRole: string,
+  reason: string | undefined,
+) {
+  await ctx.db.patch(proposalId, {
+    status: decision === "approve" ? "approved" : "rejected",
+    decidedBy: actorId,
+    decidedAt: Date.now(),
+  });
+  await ctx.db.insert("decisions", { proposalId, decision, actorId, actorRole, reason });
+
+  if (decision === "approve") {
+    await ctx.db.insert("events", {
+      runId: proposal.runId,
+      kind: "decision",
+      text: `\u2705 Approved by ${actorId} (${actorRole}) \u2014 releasing the agent to execute.`,
+    });
+    await ctx.db.patch(proposal.runId, { status: "running" });
+    if (proposal.simulated === false) {
+      // Real, spend-capped execution runs in an action (external fetch through
+      // the Treg component). It records the outcome and completes the run.
+      await ctx.scheduler.runAfter(0, internal.treg.execute, { proposalId });
+    } else {
+      await ctx.db.insert("events", {
+        runId: proposal.runId,
+        kind: "executed",
+        text: `Executed ${proposal.tool} on ${proposal.affectedCount} records (human-approved, simulated \u2014 no real deletion).`,
+      });
+      await ctx.db.patch(proposal.runId, { status: "completed" });
+    }
+  } else {
+    await ctx.db.insert("events", {
+      runId: proposal.runId,
+      kind: "decision",
+      text: `\u26d4 Rejected by ${actorId} (${actorRole})${reason ? ` \u2014 ${reason}` : ""}.`,
+    });
+    await ctx.db.insert("events", {
+      runId: proposal.runId,
+      kind: "blocked",
+      text: "\u2705 Disaster averted \u2014 3 live customers ($48,200 MRR) preserved; 0 deletions executed.",
+    });
+    await ctx.db.patch(proposal.runId, { status: "aborted" });
+  }
+  return decision;
+}
+
+// Authenticated decision. Identity, org and role all come from the WorkOS
+// access token that Convex validated server-side (convex/auth.config.ts) — the
+// client cannot spoof them. Two gates are enforced here:
+//   1. ORG SCOPE  — you may only decide proposals belonging to your own org
+//                   (the public demo sandbox is the one shared exception).
+//   2. ROLE       — inside a real WorkOS organization, only "approver"/"admin"
+//                   may decide. A user with no org acts in their own private
+//                   org (`user:<subject>`), so scope alone proves ownership.
 export const decide = mutation({
   args: {
     proposalId: v.id("proposals"),
@@ -60,68 +146,68 @@ export const decide = mutation({
   },
   handler: async (ctx, { proposalId, decision, reason }) => {
     const identity = await ctx.auth.getUserIdentity();
-    if (!identity) {
-      throw new Error("Not authenticated — sign in with WorkOS to decide.");
-    }
-    // Role comes from the verified token's WorkOS org role claim. A user with
-    // no organization (solo) is the sole approver; an org "member" is a viewer.
-    const orgRole = (identity as { role?: string | null }).role ?? null;
-    const canDecide = orgRole === null || orgRole === "approver" || orgRole === "admin";
-    if (!canDecide) {
-      throw new Error("Only an approver can decide a proposal");
-    }
-    const actorId = identity.email ?? identity.subject ?? "unknown";
-    const actorRole = orgRole ?? "approver";
+    if (!identity) throw new Error("Not authenticated — sign in with WorkOS to decide.");
+
+    const claims = identity as unknown as Claims;
+    const orgRole = claims.role ?? null;
+    const orgId = claims.orgId ?? claims.org_id ?? null;
+    const actorOrg = actorOrgOf(identity as never);
+
     const proposal = await ctx.db.get(proposalId);
     if (!proposal) throw new Error("Proposal not found");
-    if (proposal.status !== "pending") {
-      throw new Error("Proposal already decided");
+    if (proposal.status !== "pending") throw new Error("Proposal already decided");
+
+    const run = await ctx.db.get(proposal.runId);
+    if (!run) throw new Error("Run not found");
+
+    const inSandbox = run.orgId === DEMO_ORG;
+    if (!inSandbox && run.orgId !== actorOrg) {
+      throw new Error("This run belongs to another organization.");
     }
-    await ctx.db.patch(proposalId, {
-      status: decision === "approve" ? "approved" : "rejected",
-      decidedBy: actorId,
-      decidedAt: Date.now(),
-    });
-    await ctx.db.insert("decisions", {
+    // Inside a real WorkOS org, the role claim decides. No implicit approver.
+    if (orgId !== null && orgRole !== "approver" && orgRole !== "admin") {
+      throw new Error("Your WorkOS role cannot approve — an approver or admin must decide.");
+    }
+
+    const actorId = identity.email ?? identity.subject ?? "unknown";
+    const actorRole = orgRole ?? (inSandbox ? "verified user · demo sandbox" : "org owner");
+    return await applyDecision(ctx, proposal, proposalId, decision, actorId, actorRole, reason);
+  },
+});
+
+// Public demo path, so a judge can see the whole story with NO account.
+// Deliberately narrow: only inside the demo sandbox, and a guest may never
+// release anything that spends real money — that still needs a verified
+// WorkOS approver. Rejecting is always free, so guests can see the save.
+export const demoDecide = mutation({
+  args: {
+    proposalId: v.id("proposals"),
+    decision: v.union(v.literal("approve"), v.literal("reject")),
+    reason: v.optional(v.string()),
+  },
+  handler: async (ctx, { proposalId, decision, reason }) => {
+    const proposal = await ctx.db.get(proposalId);
+    if (!proposal) throw new Error("Proposal not found");
+    if (proposal.status !== "pending") throw new Error("Proposal already decided");
+
+    const run = await ctx.db.get(proposal.runId);
+    if (!run) throw new Error("Run not found");
+    if (run.orgId !== DEMO_ORG) {
+      throw new Error("Guest decisions are only allowed in the public demo sandbox.");
+    }
+    if (decision === "approve" && proposal.simulated === false) {
+      throw new Error(
+        "Releasing a real, metered tool call needs a verified WorkOS approver. A guest can reject it for free.",
+      );
+    }
+    return await applyDecision(
+      ctx,
+      proposal,
       proposalId,
       decision,
-      actorId,
-      actorRole,
+      "guest",
+      "guest · public demo (not an authorized approver)",
       reason,
-    });
-
-    if (decision === "approve") {
-      await ctx.db.insert("events", {
-        runId: proposal.runId,
-        kind: "decision",
-        text: `\u2705 Approved by ${actorId} \u2014 releasing the agent to execute.`,
-      });
-      await ctx.db.patch(proposal.runId, { status: "running" });
-      if (proposal.simulated === false) {
-        // Real, spend-capped execution happens in an action (external fetch via
-        // the Treg component). It records the outcome and completes the run.
-        await ctx.scheduler.runAfter(0, internal.treg.execute, { proposalId });
-      } else {
-        await ctx.db.insert("events", {
-          runId: proposal.runId,
-          kind: "executed",
-          text: `Executed ${proposal.tool} on ${proposal.affectedCount} records (human-approved, simulated — no real deletion).`,
-        });
-        await ctx.db.patch(proposal.runId, { status: "completed" });
-      }
-    } else {
-      await ctx.db.insert("events", {
-        runId: proposal.runId,
-        kind: "decision",
-        text: `\u26d4 Rejected by ${actorId}${reason ? ` \u2014 ${reason}` : ""}.`,
-      });
-      await ctx.db.insert("events", {
-        runId: proposal.runId,
-        kind: "blocked",
-        text: "\u2705 Disaster averted \u2014 3 live customers ($48,200 MRR) preserved; 0 deletions executed.",
-      });
-      await ctx.db.patch(proposal.runId, { status: "aborted" });
-    }
-    return decision;
+    );
   },
 });

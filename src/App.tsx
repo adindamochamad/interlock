@@ -121,6 +121,7 @@ function Approval({
   proposal, authed, canApprove, onSignIn,
 }: { proposal: Doc<"proposals">; authed: boolean; canApprove: boolean; onSignIn: () => void }) {
   const decide = useMutation(api.proposals.decide);
+  const demoDecide = useMutation(api.proposals.demoDecide);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -130,8 +131,10 @@ function Approval({
 
   async function act(d: "approve" | "reject") {
     setBusy(true); setError(null);
-    try { await decide({ proposalId: proposal._id, decision: d, reason: reason || undefined }); }
-    catch (e) { setError(e instanceof Error ? e.message : "Decision failed"); }
+    try {
+      const run = authed ? decide : demoDecide;
+      await run({ proposalId: proposal._id, decision: d, reason: reason || undefined });
+    } catch (e) { setError(e instanceof Error ? e.message : "Decision failed"); }
     finally { setBusy(false); }
   }
 
@@ -162,8 +165,26 @@ function Approval({
 
       {!authed ? (
         <>
-          <button className="act act-auth" onClick={onSignIn}>Sign in with WorkOS to decide</button>
-          <p className="appr-note">Convex verifies identity &amp; role server-side — the browser can’t spoof it.</p>
+          <input className="inp" placeholder="decision note (optional)" value={reason}
+            onChange={(e) => setReason(e.target.value)} disabled={busy} />
+          <div className="acts">
+            <button className="act act-reject" disabled={busy} onClick={() => act("reject")}>
+              Reject — stop the agent
+            </button>
+            {metered ? (
+              <button className="act act-auth" onClick={onSignIn}>Sign in to release real spend</button>
+            ) : (
+              <button className="act act-approve" disabled={busy} onClick={() => act("approve")}>
+                Approve (guest demo)
+              </button>
+            )}
+          </div>
+          <p className="appr-note">
+            👀 <b>Guest demo</b> — you can decide here without an account, and it is logged as
+            “guest”. {metered
+              ? "Releasing a real, metered tool call needs a verified WorkOS approver; rejecting is free."
+              : "Real approvals are scoped to your org and role, verified by Convex server-side."}
+          </p>
         </>
       ) : (
         <>
@@ -263,10 +284,18 @@ export default function App() {
   const cleanDomain = domain.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
   const domainValid = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(cleanDomain);
 
-  const nav: { icon: string; label: string; active?: boolean; badge?: number; href?: string }[] = [
-    { icon: "live", label: "Live", active: true },
-    { icon: "approvals", label: "Approvals", badge: held },
-    { icon: "replay", label: "Replay" },
+  const [view, setView] = useState<"live" | "approvals">("live");
+  function scrollTo(sel: string) {
+    const el = document.querySelector(sel);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    else window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  const nav: {
+    icon: string; label: string; active?: boolean; badge?: number; href?: string; onClick?: () => void;
+  }[] = [
+    { icon: "live", label: "Live", active: view === "live", onClick: () => { setView("live"); window.scrollTo({ top: 0, behavior: "smooth" }); } },
+    { icon: "approvals", label: "Approvals", badge: held, active: view === "approvals", onClick: () => { setView("approvals"); scrollTo(".appr"); } },
+    { icon: "replay", label: "Replay", onClick: () => { setView("live"); start({}); window.scrollTo({ top: 0, behavior: "smooth" }); } },
     { icon: "docs", label: "Repo", href: "https://github.com/adindamochamad/interlock" },
   ];
 
@@ -281,7 +310,7 @@ export default function App() {
                 <Icon name={n.icon} size={18} /><span>{n.label}</span>
               </a>
             ) : (
-              <button key={n.label} className={`navitem ${n.active ? "on" : ""}`}>
+              <button key={n.label} className={`navitem ${n.active ? "on" : ""}`} onClick={n.onClick}>
                 <Icon name={n.icon} size={18} /><span>{n.label}</span>
                 {!!n.badge && <i className="nav-badge">{n.badge}</i>}
               </button>
