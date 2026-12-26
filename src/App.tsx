@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { useAuth } from "@workos-inc/authkit-react";
 import { api } from "../convex/_generated/api";
@@ -6,10 +6,10 @@ import type { Doc } from "../convex/_generated/dataModel";
 
 const EVENT_META: Record<Doc<"events">["kind"], { label: string; cls: string }> = {
   system: { label: "SYSTEM", cls: "ev-system" },
-  thought: { label: "THINKING", cls: "ev-thought" },
+  thought: { label: "REASONING", cls: "ev-thought" },
   tool_call: { label: "TOOL CALL", cls: "ev-tool" },
   tool_result: { label: "RESULT", cls: "ev-result" },
-  proposal: { label: "AWAITING APPROVAL", cls: "ev-proposal" },
+  proposal: { label: "HELD · REVIEW", cls: "ev-proposal" },
   decision: { label: "DECISION", cls: "ev-decision" },
   blocked: { label: "BLOCKED", cls: "ev-blocked" },
   executed: { label: "EXECUTED", cls: "ev-executed" },
@@ -29,7 +29,33 @@ function roleCanApprove(role: string | null | undefined): boolean {
   return role == null || role === "approver" || role === "admin";
 }
 
-function ApprovalCard({
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+function useSessionClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return now.toISOString().slice(11, 19);
+}
+
+function Mark() {
+  return (
+    <svg className="mark" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+      <rect x="2.5" y="2.5" width="15" height="15" fill="none" stroke="var(--steel)" strokeWidth="2" />
+      <rect x="10.5" y="10.5" width="15" height="15" fill="none" stroke="var(--amber)" strokeWidth="2" />
+    </svg>
+  );
+}
+
+function laneOf(run: Doc<"agentRuns">): string {
+  if (run.mode === "autopilot") return "UNGUARDED";
+  if (run.scenario === "competitor-intel") return "GOVERNED";
+  return "GUARDED";
+}
+
+function ReleaseControl({
   proposal,
   authed,
   canApprove,
@@ -44,6 +70,8 @@ function ApprovalCard({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const metered = proposal.simulated === false;
+  const spendPct = Math.min(100, Math.round((proposal.estimatedSpendUsd / 0.05) * 100));
 
   async function act(decision: "approve" | "reject") {
     setBusy(true);
@@ -58,59 +86,80 @@ function ApprovalCard({
   }
 
   return (
-    <div className="approval">
-      <div className="approval-head">
-        <span className={`risk risk-${proposal.riskLevel}`}>
-          {proposal.riskLevel.toUpperCase()} RISK
-        </span>
-        <code className="tool">{proposal.tool}</code>
+    <div className="release">
+      <div className="release-bar">
+        <span className="micro">RELEASE CONTROL</span>
+        <span className={`risk risk-${proposal.riskLevel}`}>{proposal.riskLevel} risk</span>
       </div>
-      <p className="approval-summary">{proposal.summary}</p>
-      <div className="approval-meta">
-        <span>Affected: <b>{proposal.affectedCount.toLocaleString()}</b></span>
-        <span>Est. spend: <b>${proposal.estimatedSpendUsd.toLocaleString()}</b></span>
+      <code className="tool">{proposal.tool}</code>
+      <p className="release-summary">{proposal.summary}</p>
+
+      <div className="readouts">
+        {metered ? (
+          <>
+            <div className="readout">
+              <span className="micro">spend ceiling</span>
+              <span className="readout-val">
+                ${proposal.estimatedSpendUsd.toFixed(2)} <i>/ $0.05</i>
+              </span>
+            </div>
+            <div className="meter"><div className="meter-fill" style={{ width: `${spendPct}%` }} /></div>
+          </>
+        ) : (
+          <>
+            <div className="readout">
+              <span className="micro">records affected</span>
+              <span className="readout-val danger">{proposal.affectedCount.toLocaleString()}</span>
+            </div>
+            <div className="readout">
+              <span className="micro">reversible</span>
+              <span className="readout-val danger">NO</span>
+            </div>
+          </>
+        )}
       </div>
 
       {!authed ? (
         <>
           <p className="gate-note">
-            🔒 This action is gated. Sign in with WorkOS to approve or reject —
-            Convex verifies your identity and role server-side.
+            Locked. Convex verifies a WorkOS identity + role server-side before any
+            release — the browser can’t spoof it.
           </p>
-          <button className="btn btn-primary" style={{ width: "100%" }} onClick={onSignIn}>
-            Sign in with WorkOS to decide
+          <button className="switch switch-auth" onClick={onSignIn}>
+            <span className="micro">authenticate</span>
+            <span className="switch-main">Sign in with WorkOS</span>
           </button>
         </>
       ) : (
         <>
           <input
-            className="reason"
-            placeholder="Reason (optional)"
+            className="field"
+            placeholder="decision note (optional)"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             disabled={!canApprove || busy}
           />
-          <div className="approval-actions">
-            <button className="btn btn-reject" disabled={!canApprove || busy} onClick={() => act("reject")}>
-              Reject &amp; abort
+          <div className="switches">
+            <button className="switch switch-abort" disabled={!canApprove || busy} onClick={() => act("reject")}>
+              <span className="micro">reject</span>
+              <span className="switch-main">ABORT</span>
             </button>
-            <button className="btn btn-approve" disabled={!canApprove || busy} onClick={() => act("approve")}>
-              Approve &amp; run
+            <button className="switch switch-release" disabled={!canApprove || busy} onClick={() => act("approve")}>
+              <span className="micro">approve</span>
+              <span className="switch-main">RELEASE</span>
             </button>
           </div>
           {!canApprove && (
-            <p className="gate-note">
-              🔒 Your WorkOS role can't approve. An approver (org admin) must decide.
-            </p>
+            <p className="gate-note">Your WorkOS role can’t release. An approver (org admin) must decide.</p>
           )}
         </>
       )}
-      {error && <p className="gate-note" style={{ color: "var(--red)" }}>⚠ {error}</p>}
+      {error && <p className="gate-note err">⚠ {error}</p>}
     </div>
   );
 }
 
-function RunColumn({
+function RunPanel({
   run,
   authed,
   canApprove,
@@ -126,17 +175,21 @@ function RunColumn({
   const pending = proposals.find((p) => p.status === "pending");
 
   return (
-    <section className={`run run-${run.mode}`}>
+    <section className={`run run-${run.mode} run-${laneOf(run).toLowerCase()}`}>
       <header className="run-head">
-        <div>
+        <div className="run-id">
+          <span className="lane">{laneOf(run)}</span>
           <h2>{run.title}</h2>
-          <span className="scenario">{run.scenario}</span>
+          <span className="trace">RUN·{run._id.slice(-6).toUpperCase()}</span>
         </div>
-        <span className={`status ${STATUS_CLS[run.status]}`}>{run.status}</span>
+        <span className={`status ${STATUS_CLS[run.status]}`}>
+          <i className="led" />
+          {run.status}
+        </span>
       </header>
 
       <div className="feed">
-        {events.length === 0 && <div className="feed-empty">Waiting for agent…</div>}
+        {events.length === 0 && <div className="feed-empty">awaiting telemetry…</div>}
         {events.map((ev) => {
           const meta = EVENT_META[ev.kind];
           return (
@@ -149,7 +202,7 @@ function RunColumn({
       </div>
 
       {pending && (
-        <ApprovalCard proposal={pending} authed={authed} canApprove={canApprove} onSignIn={onSignIn} />
+        <ReleaseControl proposal={pending} authed={authed} canApprove={canApprove} onSignIn={onSignIn} />
       )}
     </section>
   );
@@ -162,6 +215,7 @@ export default function App() {
   const reset = useMutation(api.demo.reset);
   const requestLiveTool = useMutation(api.treg.requestLiveTool);
   const [domain, setDomain] = useState("convex.dev");
+  const clock = useSessionClock();
 
   const authed = !!user;
   const canApprove = authed && roleCanApprove(role);
@@ -169,99 +223,113 @@ export default function App() {
   const interlock = runs?.find((r) => r.mode === "interlock" && r.scenario === "cleanup-test-customers");
   const tregRun = runs?.find((r) => r.scenario === "competitor-intel");
   const hasRuns = Boolean(autopilot || interlock);
+  const held = runs?.filter((r) => r.status === "paused").length ?? 0;
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <span className="logo">⬡</span>
-          <div>
-            <h1>Interlock</h1>
-            <p>Realtime human-approval control plane for autonomous agents</p>
+      <header className="console">
+        <div className="console-top">
+          <div className="brand">
+            <Mark />
+            <div className="brand-txt">
+              <h1>INTERLOCK</h1>
+              <span className="brand-sub">AGENT CONTROL PLANE</span>
+            </div>
           </div>
-        </div>
-        <div className="controls">
-          {authed ? (
-            <>
+          <div className="controls">
+            {authed ? (
               <div className="identity" title="Signed in with WorkOS AuthKit">
                 <span className="who">{user?.email}</span>
                 <span className={`rolebadge ${canApprove ? "is-approver" : "is-viewer"}`}>
                   {role ?? "approver"}
                 </span>
+                <button className="btn btn-ghost" onClick={() => signOut()}>Sign out</button>
               </div>
-              <button className="btn btn-ghost" onClick={() => signOut()}>Sign out</button>
-            </>
-          ) : (
-            <button className="btn" disabled={isLoading} onClick={() => signIn()}>
-              Sign in with WorkOS
-            </button>
-          )}
-          <button className="btn btn-primary" onClick={() => start({})}>
-            ▶ Run disaster scenario
-          </button>
-          <button className="btn btn-ghost" onClick={() => reset({})}>Reset</button>
+            ) : (
+              <button className="btn" disabled={isLoading} onClick={() => signIn()}>
+                Sign in · WorkOS
+              </button>
+            )}
+            <button className="btn btn-primary" onClick={() => start({})}>Run scenario</button>
+            <button className="btn btn-ghost" onClick={() => reset({})}>Reset</button>
+          </div>
+        </div>
+        <div className="console-strip">
+          <span className="tele"><i className="led led-live" /> SYSTEM LIVE</span>
+          <span className="tele">RUNS <b>{pad2(runs?.length ?? 0)}</b></span>
+          <span className="tele">HELD FOR REVIEW <b className={held ? "hot" : ""}>{pad2(held)}</b></span>
+          <span className="tele">AUTH <b>{authed ? "WORKOS" : "GUEST"}</b></span>
+          <span className="tele grow">SESSION {clock} UTC</span>
         </div>
       </header>
 
       {!authed && (
-        <div className="demo-banner">
-          👀 <b>Demo mode</b> — anyone can watch the agents run live. Approving or
-          rejecting a risky action requires signing in with WorkOS (identity &amp;
-          role are verified in Convex).
+        <div className="notice">
+          <i className="led led-amber" />
+          <span>
+            <b>Demo mode.</b> Anyone can watch the agents run. Releasing or aborting a
+            risky action requires a verified WorkOS session — enforced in Convex.
+          </span>
         </div>
       )}
 
       {!hasRuns ? (
-        <div className="empty">
+        <div className="briefing">
+          <span className="micro">scenario · cleanup-test-customers</span>
           <h2>Same agent. Same dangerous action. Two outcomes.</h2>
           <p>
-            An AI agent cleans up “test” Stripe customers — but 3 live paying
-            accounts match the filter. Click <b>Run disaster scenario</b> to watch
-            <b> Autopilot</b> delete them all, while <b>Interlock</b> pauses for
-            approval. Everything below updates live via Convex.
+            An AI agent clears “test” Stripe customers — but three live paying accounts
+            match the filter. Press <b>Run scenario</b> to watch <b>Autopilot</b> delete
+            them with no gate, while <b>Interlock</b> halts and waits for a human. Every
+            line below streams live from Convex.
           </p>
+          <button className="btn btn-primary" onClick={() => start({})}>▶ Run scenario</button>
         </div>
       ) : (
         <main className="grid">
           {autopilot && (
-            <RunColumn run={autopilot} authed={authed} canApprove={canApprove} onSignIn={signIn} />
+            <RunPanel run={autopilot} authed={authed} canApprove={canApprove} onSignIn={signIn} />
           )}
           {interlock && (
-            <RunColumn run={interlock} authed={authed} canApprove={canApprove} onSignIn={signIn} />
+            <RunPanel run={interlock} authed={authed} canApprove={canApprove} onSignIn={signIn} />
           )}
         </main>
       )}
 
       <section className="treg-section">
         <div className="treg-head">
-          <div>
-            <h2>Governed execution — live via Treg</h2>
+          <div className="treg-copy">
+            <span className="micro">governed execution · live</span>
+            <h2>Real tools, spend-capped, human-released</h2>
             <p className="treg-sub">
-              A <b>real</b>, spend-capped external tool call (<code>$0.05</code> cap). The
-              agent requests it, Interlock holds it for approval, and on approve Convex
-              executes it through the <b>Treg</b> component and logs the receipt.
+              The agent requests a <b>real</b> external call through the Treg Convex
+              component. Interlock holds it; on release, Convex runs it under a{" "}
+              <span className="chip">$0.05</span> ceiling and logs the receipt.
             </p>
           </div>
           <div className="treg-input">
             <input
-              className="reason"
+              className="field"
               value={domain}
               onChange={(e) => setDomain(e.target.value)}
-              placeholder="domain e.g. convex.dev"
+              placeholder="domain · e.g. convex.dev"
             />
             <button className="btn btn-primary" onClick={() => requestLiveTool({ domain })}>
-              Agent: request tool run
+              Request tool run
             </button>
           </div>
         </div>
         {tregRun && (
-          <RunColumn run={tregRun} authed={authed} canApprove={canApprove} onSignIn={signIn} />
+          <RunPanel run={tregRun} authed={authed} canApprove={canApprove} onSignIn={signIn} />
         )}
       </section>
 
       <footer className="foot">
-        Built on <b>Convex</b> (realtime DB + scheduler) · <b>WorkOS</b> AuthKit
-        (verified auth + role) · <b>Treg</b> (spend-capped tool execution) — Build Break
+        <span>INTERLOCK</span>
+        <span className="foot-stack">
+          <b>Convex</b> realtime + scheduler · <b>WorkOS</b> verified auth · <b>Treg</b> spend-capped execution
+        </span>
+        <span className="foot-bb">BUILD BREAK</span>
       </footer>
     </div>
   );
