@@ -94,6 +94,19 @@ body {
 .empty h2 { font-size: 26px; letter-spacing: -0.02em; }
 .empty p { color: var(--muted); line-height: 1.7; font-size: 15px; }
 
+/* ---- demo banner ---- */
+.demo-banner {
+  margin-top: 16px;
+  padding: 11px 16px;
+  border: 1px solid rgba(110,168,254,0.35);
+  background: rgba(110,168,254,0.08);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.demo-banner b { color: var(--text); }
+
 /* ---- grid ---- */
 .grid {
   margin-top: 24px;

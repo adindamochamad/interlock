@@ -29,7 +29,17 @@ function roleCanApprove(role: string | null | undefined): boolean {
   return role == null || role === "approver" || role === "admin";
 }
 
-function ApprovalCard({ proposal, canApprove }: { proposal: Doc<"proposals">; canApprove: boolean }) {
+function ApprovalCard({
+  proposal,
+  authed,
+  canApprove,
+  onSignIn,
+}: {
+  proposal: Doc<"proposals">;
+  authed: boolean;
+  canApprove: boolean;
+  onSignIn: () => void;
+}) {
   const decide = useMutation(api.proposals.decide);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,32 +70,57 @@ function ApprovalCard({ proposal, canApprove }: { proposal: Doc<"proposals">; ca
         <span>Affected: <b>{proposal.affectedCount.toLocaleString()}</b></span>
         <span>Est. spend: <b>${proposal.estimatedSpendUsd.toLocaleString()}</b></span>
       </div>
-      <input
-        className="reason"
-        placeholder="Reason (optional)"
-        value={reason}
-        onChange={(e) => setReason(e.target.value)}
-        disabled={!canApprove || busy}
-      />
-      <div className="approval-actions">
-        <button className="btn btn-reject" disabled={!canApprove || busy} onClick={() => act("reject")}>
-          Reject &amp; abort
-        </button>
-        <button className="btn btn-approve" disabled={!canApprove || busy} onClick={() => act("approve")}>
-          Approve &amp; run
-        </button>
-      </div>
-      {!canApprove && (
-        <p className="gate-note">
-          🔒 Your WorkOS role can't approve actions. An approver (org admin) must decide.
-        </p>
+
+      {!authed ? (
+        <>
+          <p className="gate-note">
+            🔒 This action is gated. Sign in with WorkOS to approve or reject —
+            Convex verifies your identity and role server-side.
+          </p>
+          <button className="btn btn-primary" style={{ width: "100%" }} onClick={onSignIn}>
+            Sign in with WorkOS to decide
+          </button>
+        </>
+      ) : (
+        <>
+          <input
+            className="reason"
+            placeholder="Reason (optional)"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            disabled={!canApprove || busy}
+          />
+          <div className="approval-actions">
+            <button className="btn btn-reject" disabled={!canApprove || busy} onClick={() => act("reject")}>
+              Reject &amp; abort
+            </button>
+            <button className="btn btn-approve" disabled={!canApprove || busy} onClick={() => act("approve")}>
+              Approve &amp; run
+            </button>
+          </div>
+          {!canApprove && (
+            <p className="gate-note">
+              🔒 Your WorkOS role can't approve. An approver (org admin) must decide.
+            </p>
+          )}
+        </>
       )}
       {error && <p className="gate-note" style={{ color: "var(--red)" }}>⚠ {error}</p>}
     </div>
   );
 }
 
-function RunColumn({ run, canApprove }: { run: Doc<"agentRuns">; canApprove: boolean }) {
+function RunColumn({
+  run,
+  authed,
+  canApprove,
+  onSignIn,
+}: {
+  run: Doc<"agentRuns">;
+  authed: boolean;
+  canApprove: boolean;
+  onSignIn: () => void;
+}) {
   const events = useQuery(api.events.listByRun, { runId: run._id }) ?? [];
   const proposals = useQuery(api.proposals.listByRun, { runId: run._id }) ?? [];
   const pending = proposals.find((p) => p.status === "pending");
@@ -113,18 +148,21 @@ function RunColumn({ run, canApprove }: { run: Doc<"agentRuns">; canApprove: boo
         })}
       </div>
 
-      {pending && <ApprovalCard proposal={pending} canApprove={canApprove} />}
+      {pending && (
+        <ApprovalCard proposal={pending} authed={authed} canApprove={canApprove} onSignIn={onSignIn} />
+      )}
     </section>
   );
 }
 
-function ControlRoom() {
-  const { user, role, signOut } = useAuth();
+export default function App() {
+  const { user, role, isLoading, signIn, signOut } = useAuth();
   const runs = useQuery(api.agentRuns.list);
   const start = useMutation(api.demo.startScenario);
   const reset = useMutation(api.demo.reset);
 
-  const canApprove = roleCanApprove(role);
+  const authed = !!user;
+  const canApprove = authed && roleCanApprove(role);
   const autopilot = runs?.find((r) => r.mode === "autopilot");
   const interlock = runs?.find((r) => r.mode === "interlock");
   const hasRuns = Boolean(autopilot || interlock);
@@ -140,23 +178,35 @@ function ControlRoom() {
           </div>
         </div>
         <div className="controls">
-          <div className="identity" title="Signed in with WorkOS AuthKit">
-            <span className="who">{user?.email}</span>
-            <span className={`rolebadge ${canApprove ? "is-approver" : "is-viewer"}`}>
-              {role ?? "approver"}
-            </span>
-          </div>
+          {authed ? (
+            <>
+              <div className="identity" title="Signed in with WorkOS AuthKit">
+                <span className="who">{user?.email}</span>
+                <span className={`rolebadge ${canApprove ? "is-approver" : "is-viewer"}`}>
+                  {role ?? "approver"}
+                </span>
+              </div>
+              <button className="btn btn-ghost" onClick={() => signOut()}>Sign out</button>
+            </>
+          ) : (
+            <button className="btn" disabled={isLoading} onClick={() => signIn()}>
+              Sign in with WorkOS
+            </button>
+          )}
           <button className="btn btn-primary" onClick={() => start({})}>
             ▶ Run disaster scenario
           </button>
-          <button className="btn btn-ghost" onClick={() => reset({})}>
-            Reset
-          </button>
-          <button className="btn btn-ghost" onClick={() => signOut()}>
-            Sign out
-          </button>
+          <button className="btn btn-ghost" onClick={() => reset({})}>Reset</button>
         </div>
       </header>
+
+      {!authed && (
+        <div className="demo-banner">
+          👀 <b>Demo mode</b> — anyone can watch the agents run live. Approving or
+          rejecting a risky action requires signing in with WorkOS (identity &amp;
+          role are verified in Convex).
+        </div>
+      )}
 
       {!hasRuns ? (
         <div className="empty">
@@ -164,14 +214,18 @@ function ControlRoom() {
           <p>
             An AI agent cleans up “test” Stripe customers — but 3 live paying
             accounts match the filter. Click <b>Run disaster scenario</b> to watch
-            <b> Autopilot</b> delete them all, while <b>Interlock</b> pauses for your
+            <b> Autopilot</b> delete them all, while <b>Interlock</b> pauses for
             approval. Everything below updates live via Convex.
           </p>
         </div>
       ) : (
         <main className="grid">
-          {autopilot && <RunColumn run={autopilot} canApprove={canApprove} />}
-          {interlock && <RunColumn run={interlock} canApprove={canApprove} />}
+          {autopilot && (
+            <RunColumn run={autopilot} authed={authed} canApprove={canApprove} onSignIn={signIn} />
+          )}
+          {interlock && (
+            <RunColumn run={interlock} authed={authed} canApprove={canApprove} onSignIn={signIn} />
+          )}
         </main>
       )}
 
@@ -181,46 +235,4 @@ function ControlRoom() {
       </footer>
     </div>
   );
-}
-
-function SignInGate() {
-  const { signIn, signUp } = useAuth();
-  return (
-    <div className="app">
-      <div className="landing">
-        <span className="logo big">⬡</span>
-        <h1>Interlock</h1>
-        <p className="tagline">
-          A realtime control plane that pauses autonomous AI agents before a risky
-          action — deleting production, spending real money — until a human approver
-          allows it.
-        </p>
-        <div className="landing-actions">
-          <button className="btn btn-primary" onClick={() => signIn()}>
-            Sign in with WorkOS
-          </button>
-          <button className="btn btn-ghost" onClick={() => signUp()}>
-            Create account
-          </button>
-        </div>
-        <p className="landing-note">Authentication by WorkOS AuthKit · data &amp; realtime by Convex</p>
-      </div>
-    </div>
-  );
-}
-
-export default function App() {
-  const { isLoading, user } = useAuth();
-
-  if (isLoading) {
-    return (
-      <div className="app">
-        <div className="landing">
-          <span className="logo big">⬡</span>
-          <p className="tagline">Loading…</p>
-        </div>
-      </div>
-    );
-  }
-  return user ? <ControlRoom /> : <SignInGate />;
 }
