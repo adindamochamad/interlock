@@ -1,5 +1,6 @@
 import { mutation, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { actorOrgOf } from "./proposals";
 import { v } from "convex/values";
 
 // Deterministic demo: the "cleanup test customers" disaster scenario, run
@@ -58,11 +59,19 @@ async function clearAll(ctx: {
   }
 }
 
-// Clear only ONE scenario's runs (and their events/proposals/decisions) so a
-// side-by-side re-run doesn't wipe unrelated runs (e.g. a pending Treg request).
-async function clearScenario(ctx: any, scenario: string) {
+// A signed-in caller acts in their WorkOS org; a guest acts in their own
+// per-browser sandbox id. This is what isolates one visitor from another.
+function orgFor(identity: any, sandboxId?: string): string {
+  return identity ? actorOrgOf(identity) : (sandboxId ?? "demo:anon");
+}
+
+// Clear a scenario's runs (and their events/proposals/decisions) WITHIN ONE ORG
+// only, so a re-run never touches another visitor's or organization's data.
+async function clearScenario(ctx: any, scenario: string, orgId: string) {
   const runs = await ctx.db.query("agentRuns").collect();
-  const runIds = new Set(runs.filter((r: any) => r.scenario === scenario).map((r: any) => r._id));
+  const runIds = new Set(
+    runs.filter((r: any) => r.scenario === scenario && r.orgId === orgId).map((r: any) => r._id),
+  );
   for (const e of await ctx.db.query("events").collect())
     if (runIds.has(e.runId)) await ctx.db.delete(e._id);
   const propIds = new Set<any>();
@@ -76,13 +85,16 @@ async function clearScenario(ctx: any, scenario: string) {
 // Start a fresh side-by-side scenario. Clears prior demo data so re-runs are
 // deterministic, then kicks off both agent timelines via the scheduler.
 export const startScenario = mutation({
-  args: {},
-  handler: async (ctx) => {
-    await clearScenario(ctx as any, "cleanup-test-customers");
+  args: { sandboxId: v.optional(v.string()) },
+  handler: async (ctx, { sandboxId }) => {
+    const identity = await ctx.auth.getUserIdentity();
+    const orgId = orgFor(identity, sandboxId);
+    const createdBy = identity?.email ?? identity?.subject ?? "guest";
+    await clearScenario(ctx as any, "cleanup-test-customers", orgId);
     const base = {
       scenario: "cleanup-test-customers",
-      orgId: "demo-org",
-      createdBy: "demo-user",
+      orgId,
+      createdBy,
       status: "running" as const,
     };
     const autopilotRunId = await ctx.db.insert("agentRuns", {
@@ -107,7 +119,29 @@ export const startScenario = mutation({
   },
 });
 
+// Reset clears ONLY the caller's own runs (their org / their sandbox), so a
+// visitor can never wipe a run a judge is watching in a different browser.
 export const reset = mutation({
+  args: { sandboxId: v.optional(v.string()) },
+  handler: async (ctx, { sandboxId }) => {
+    const identity = await ctx.auth.getUserIdentity();
+    const orgId = orgFor(identity, sandboxId);
+    const runs = await ctx.db.query("agentRuns").collect();
+    const runIds = new Set(runs.filter((r: any) => r.orgId === orgId).map((r: any) => r._id));
+    for (const e of await ctx.db.query("events").collect())
+      if (runIds.has(e.runId)) await ctx.db.delete(e._id);
+    const propIds = new Set<any>();
+    for (const p of await ctx.db.query("proposals").collect())
+      if (runIds.has(p.runId)) { propIds.add(p._id); await ctx.db.delete(p._id); }
+    for (const d of await ctx.db.query("decisions").collect())
+      if (propIds.has(d.proposalId)) await ctx.db.delete(d._id);
+    for (const id of runIds) await ctx.db.delete(id);
+    return null;
+  },
+});
+
+// Full wipe of the whole deployment (all orgs). Admin/maintenance only.
+export const resetAll = mutation({
   args: {},
   handler: async (ctx) => {
     await clearAll(ctx as any);

@@ -7,6 +7,7 @@ import {
   internalQuery,
 } from "./_generated/server";
 import { v } from "convex/values";
+import { actorOrgOf } from "./proposals";
 
 // Official treg.to Convex component. Reads TREG_TOKEN at the component boundary
 // (set via `npx convex env set`), enforces a per-call spend cap, and logs an
@@ -16,16 +17,19 @@ const treg = new Treg(components.treg);
 // The agent asks to run a REAL, metered external tool (live competitor intel).
 // Interlock pauses it for human approval before anything is spent.
 export const requestLiveTool = mutation({
-  args: { domain: v.string() },
-  handler: async (ctx, { domain }) => {
+  args: { domain: v.string(), sandboxId: v.optional(v.string()) },
+  handler: async (ctx, { domain, sandboxId }) => {
     const clean = domain.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "") || "convex.dev";
+    const identity = await ctx.auth.getUserIdentity();
+    const orgId = identity ? actorOrgOf(identity as never) : (sandboxId ?? "demo:anon");
+    const createdBy = identity?.email ?? identity?.subject ?? "guest";
     const runId = await ctx.db.insert("agentRuns", {
       title: "Live tool request",
       scenario: "competitor-intel",
       mode: "interlock",
       status: "running",
-      orgId: "demo-org",
-      createdBy: "demo-user",
+      orgId,
+      createdBy,
     });
     await ctx.db.insert("events", { runId, kind: "system", text: `Agent needs live competitor intel for ${clean}.` });
     await ctx.db.insert("events", { runId, kind: "tool_call", text: `treg.call → spyfu.google.domain.competitors { domain: "${clean}" }` });

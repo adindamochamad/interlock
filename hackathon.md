@@ -49,4 +49,7 @@ Two problems found by reviewing the app the way a judge would, and both fixed.
 
 Also made the sidebar real (Approvals jumps to the held decision, Replay re-runs the scenario), corrected the demo-mode banner so it states what actually happens, and tightened the Autopilot flow nodes so the chain stops clipping on laptop widths.
 
+### 2026-12-26 - per-visitor isolation, tests, and CI
+Three reliability gaps closed. (1) **Per-visitor sandbox**: demo runs are no longer a single shared `demo-org`. Each browser generates a private `demo:<random>` sandbox id; `startScenario`, `reset`, and `requestLiveTool` scope to it, and `agentRuns.list` returns only the caller's sandbox (or, when signed in, only their WorkOS org). Two judges can now open the URL at once without colliding, and Reset only clears your own runs. (2) **Tests**: `convex/authz.test.ts` runs the real functions in-memory via `convex-test` (10 tests) and proves the authorization gates — unauthenticated `decide` refused, cross-org decide refused, non-approver role refused, approver/solo allowed, guest can reject in a sandbox but cannot release real spend, and reads are org-scoped. (3) **CI**: `.github/workflows/ci.yml` runs lint + tests + typecheck/build on every push and PR.
+
 Mastra (a real LLM agent loop, replacing the scripted demo timeline) is the next partner to add; the current app genuinely uses Convex + WorkOS + Treg.

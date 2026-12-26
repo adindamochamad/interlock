@@ -1,6 +1,6 @@
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
-import { DEMO_ORG, actorOrgOf } from "./proposals";
+import { actorOrgOf, isSandbox } from "./proposals";
 
 export const start = mutation({
   args: {
@@ -19,35 +19,27 @@ export const get = query({
   args: { runId: v.id("agentRuns") },
   handler: async (ctx, { runId }) => {
     const run = await ctx.db.get(runId);
-    if (!run || run.orgId === DEMO_ORG) return run;
+    if (!run || isSandbox(run.orgId)) return run; // sandbox runs are public by id
     const identity = await ctx.auth.getUserIdentity();
     if (!identity || actorOrgOf(identity as never) !== run.orgId) return null;
     return run;
   },
 });
 
-// Org-scoped via the by_org index: the public demo sandbox is visible to
-// everyone, and a signed-in caller additionally sees their OWN org's runs —
-// never another organization's.
+// Org-scoped via the by_org index. A signed-in caller sees ONLY their own
+// WorkOS org's runs. A guest sees ONLY their own private sandbox (the
+// `sandboxId` their browser generated) — so two judges never see each other's
+// runs and a guest's Reset only clears their own sandbox.
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    const demo = await ctx.db
-      .query("agentRuns")
-      .withIndex("by_org", (q) => q.eq("orgId", DEMO_ORG))
-      .order("desc")
-      .take(50);
+  args: { sandboxId: v.optional(v.string()) },
+  handler: async (ctx, { sandboxId }) => {
     const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return demo;
-    const actorOrg = actorOrgOf(identity as never);
-    if (actorOrg === DEMO_ORG) return demo;
-    const mine = await ctx.db
+    const org = identity ? actorOrgOf(identity as never) : sandboxId;
+    if (!org) return [];
+    return await ctx.db
       .query("agentRuns")
-      .withIndex("by_org", (q) => q.eq("orgId", actorOrg))
+      .withIndex("by_org", (q) => q.eq("orgId", org))
       .order("desc")
       .take(50);
-    return [...mine, ...demo]
-      .sort((a, b) => b._creationTime - a._creationTime)
-      .slice(0, 50);
   },
 });

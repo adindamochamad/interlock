@@ -260,9 +260,27 @@ function TregPanel({ run, authed, canApprove, onSignIn }: {
 }
 
 /* ---------------- app ---------------- */
+// A private per-browser sandbox id so two visitors never collide, and Reset
+// only clears your own runs. Signed-in users act in their real WorkOS org
+// instead (the server ignores this for them).
+function getSandboxId(): string {
+  try {
+    const k = "interlock_sandbox";
+    let s = localStorage.getItem(k);
+    if (!s) {
+      s = "demo:" + (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2));
+      localStorage.setItem(k, s);
+    }
+    return s;
+  } catch {
+    return "demo:anon";
+  }
+}
+
 export default function App() {
   const { user, role, isLoading, signIn, signOut } = useAuth();
-  const runs = useQuery(api.agentRuns.list);
+  const [sandboxId] = useState(getSandboxId);
+  const runs = useQuery(api.agentRuns.list, { sandboxId });
   const start = useMutation(api.demo.startScenario);
   const reset = useMutation(api.demo.reset);
   const requestLiveTool = useMutation(api.treg.requestLiveTool);
@@ -295,7 +313,7 @@ export default function App() {
   }[] = [
     { icon: "live", label: "Live", active: view === "live", onClick: () => { setView("live"); window.scrollTo({ top: 0, behavior: "smooth" }); } },
     { icon: "approvals", label: "Approvals", badge: held, active: view === "approvals", onClick: () => { setView("approvals"); scrollTo(".appr"); } },
-    { icon: "replay", label: "Replay", onClick: () => { setView("live"); start({}); window.scrollTo({ top: 0, behavior: "smooth" }); } },
+    { icon: "replay", label: "Replay", onClick: () => { setView("live"); start({ sandboxId }); window.scrollTo({ top: 0, behavior: "smooth" }); } },
     { icon: "docs", label: "Repo", href: "https://github.com/adindamochamad/interlock" },
   ];
 
@@ -342,8 +360,8 @@ export default function App() {
             ) : (
               <button className="btn" disabled={isLoading} onClick={() => signIn()}>Sign in · WorkOS</button>
             )}
-            <button className="btn btn-ghost" onClick={() => reset({})}>Reset</button>
-            <button className="btn btn-primary" onClick={() => start({})}>+ Run scenario</button>
+            <button className="btn btn-ghost" onClick={() => reset({ sandboxId })}>Reset</button>
+            <button className="btn btn-primary" onClick={() => start({ sandboxId })}>+ Run scenario</button>
           </div>
         </header>
 
@@ -363,7 +381,7 @@ export default function App() {
             <span className="eyebrow">scenario · cleanup-test-customers</span>
             <h2>Same agent. Same dangerous action. Two outcomes.</h2>
             <p>An AI agent clears “test” Stripe customers — but three live paying accounts match the filter. Run it to watch <b>Autopilot</b> delete them with no gate, while <b>Interlock</b> halts and waits for a human. Everything streams live from Convex.</p>
-            <button className="btn btn-primary" onClick={() => start({})}>+ Run scenario</button>
+            <button className="btn btn-primary" onClick={() => start({ sandboxId })}>+ Run scenario</button>
           </div>
         ) : (
           <div className="work-grid">
@@ -385,7 +403,7 @@ export default function App() {
                 {domain.trim() && !domainValid && <span className="field-err">Enter a valid domain, e.g. convex.dev</span>}
               </div>
               <button className="btn btn-primary" disabled={!domainValid || tregBusy}
-                onClick={() => requestLiveTool({ domain: cleanDomain })}>
+                onClick={() => requestLiveTool({ domain: cleanDomain, sandboxId })}>
                 {tregBusy ? "Request pending…" : "Request tool run"}
               </button>
             </div>

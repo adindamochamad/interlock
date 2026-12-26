@@ -3,12 +3,17 @@ import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 
-// The public demo sandbox. Runs created by the unauthenticated demo buttons
-// live here so anyone (a judge, with no account) can watch the whole story.
-// Everything outside this sandbox is strictly scoped to the caller's WorkOS org.
+// Legacy shared sandbox id (kept so any old rows stay readable).
 export const DEMO_ORG = "demo-org";
 
 type Claims = { role?: string | null; orgId?: string | null; org_id?: string | null };
+
+// A "sandbox" org is public and guest-decidable, isolated PER VISITOR
+// (`demo:<random>`), so two judges opening the URL never collide and a guest's
+// Reset only clears their own sandbox. Everything else is a private WorkOS org.
+export function isSandbox(orgId: string): boolean {
+  return orgId === DEMO_ORG || orgId.startsWith("demo:");
+}
 
 // The org a caller acts in: their WorkOS organization, or a private per-user org
 // when they have none. Used to scope every read and every decision.
@@ -22,7 +27,7 @@ export const listByRun = query({
   handler: async (ctx, { runId }) => {
     const run = await ctx.db.get(runId);
     if (!run) return [];
-    if (run.orgId !== DEMO_ORG) {
+    if (!isSandbox(run.orgId)) {
       const identity = await ctx.auth.getUserIdentity();
       if (!identity || actorOrgOf(identity as never) !== run.orgId) return [];
     }
@@ -39,7 +44,8 @@ export const pending = query({
   args: {},
   handler: async (ctx) => {
     const identity = await ctx.auth.getUserIdentity();
-    const actorOrg = identity ? actorOrgOf(identity as never) : null;
+    if (!identity) return [];
+    const actorOrg = actorOrgOf(identity as never);
     const open = await ctx.db
       .query("proposals")
       .withIndex("by_status", (q) => q.eq("status", "pending"))
@@ -47,8 +53,7 @@ export const pending = query({
     const visible: Doc<"proposals">[] = [];
     for (const p of open) {
       const run = await ctx.db.get(p.runId);
-      if (!run) continue;
-      if (run.orgId === DEMO_ORG || run.orgId === actorOrg) visible.push(p);
+      if (run && run.orgId === actorOrg) visible.push(p);
     }
     return visible;
   },
@@ -160,8 +165,7 @@ export const decide = mutation({
     const run = await ctx.db.get(proposal.runId);
     if (!run) throw new Error("Run not found");
 
-    const inSandbox = run.orgId === DEMO_ORG;
-    if (!inSandbox && run.orgId !== actorOrg) {
+    if (run.orgId !== actorOrg) {
       throw new Error("This run belongs to another organization.");
     }
     // Inside a real WorkOS org, the role claim decides. No implicit approver.
@@ -170,7 +174,7 @@ export const decide = mutation({
     }
 
     const actorId = identity.email ?? identity.subject ?? "unknown";
-    const actorRole = orgRole ?? (inSandbox ? "verified user · demo sandbox" : "org owner");
+    const actorRole = orgRole ?? "org owner";
     return await applyDecision(ctx, proposal, proposalId, decision, actorId, actorRole, reason);
   },
 });
@@ -192,7 +196,7 @@ export const demoDecide = mutation({
 
     const run = await ctx.db.get(proposal.runId);
     if (!run) throw new Error("Run not found");
-    if (run.orgId !== DEMO_ORG) {
+    if (!isSandbox(run.orgId)) {
       throw new Error("Guest decisions are only allowed in the public demo sandbox.");
     }
     if (decision === "approve" && proposal.simulated === false) {
