@@ -8,7 +8,11 @@ export default defineSchema({
   agentRuns: defineTable({
     title: v.string(),
     scenario: v.string(), // e.g. "cleanup-test-customers"
-    mode: v.union(v.literal("autopilot"), v.literal("interlock")),
+    mode: v.union(
+      v.literal("autopilot"),
+      v.literal("interlock"),
+      v.literal("agent-live"), // a real Claude agent (Mastra) drives this run
+    ),
     status: v.union(
       v.literal("running"),
       v.literal("paused"), // waiting on a human decision

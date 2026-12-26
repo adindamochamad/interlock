@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useMutation, useAction } from "convex/react";
 import { useAuth } from "@workos-inc/authkit-react";
 import { api } from "../convex/_generated/api";
 import type { Doc } from "../convex/_generated/dataModel";
@@ -207,16 +207,21 @@ function StatusChip({ status }: { status: Doc<"agentRuns">["status"] }) {
   return <span className={`chip chip-${status}`}><i className="led" />{status}</span>;
 }
 
-function GuardedPanel({ run, authed, canApprove, onSignIn }: {
-  run: Doc<"agentRuns">; authed: boolean; canApprove: boolean; onSignIn: () => void;
+function GuardedPanel({ run, authed, canApprove, onSignIn, live }: {
+  run: Doc<"agentRuns">; authed: boolean; canApprove: boolean; onSignIn: () => void; live?: boolean;
 }) {
   const events = useQuery(api.events.listByRun, { runId: run._id }) ?? [];
   const proposals = useQuery(api.proposals.listByRun, { runId: run._id }) ?? [];
   const pending = proposals.find((p) => p.status === "pending");
   return (
-    <section className="panel panel-primary">
+    <section className={`panel panel-primary ${live ? "panel-live" : ""}`}>
       <header className="panel-head">
-        <div><span className="eyebrow">Guarded · human-in-the-loop</span><h2>{run.title}</h2></div>
+        <div>
+          <span className="eyebrow">
+            {live ? <>Live agent <span className="live-dot" />Claude via Mastra</> : "Guarded · human-in-the-loop"}
+          </span>
+          <h2>{run.title}</h2>
+        </div>
         <StatusChip status={run.status} />
       </header>
       <FlowMap nodes={flowFor(run, events, pending)} />
@@ -284,6 +289,13 @@ export default function App() {
   const start = useMutation(api.demo.startScenario);
   const reset = useMutation(api.demo.reset);
   const requestLiveTool = useMutation(api.treg.requestLiveTool);
+  const runAgent = useAction(api.agent.startRun);
+  const [agentBusy, setAgentBusy] = useState(false);
+  async function launchAgent() {
+    setAgentBusy(true);
+    try { await runAgent({ sandboxId }); } catch { /* feed shows the error */ }
+    finally { setAgentBusy(false); }
+  }
   const [domain, setDomain] = useState("convex.dev");
   const clock = useSessionClock();
 
@@ -291,10 +303,13 @@ export default function App() {
   const canApprove = authed && roleCanApprove(role);
   const autopilot = runs?.find((r) => r.mode === "autopilot" && r.scenario === "cleanup-test-customers");
   const interlock = runs?.find((r) => r.mode === "interlock" && r.scenario === "cleanup-test-customers");
+  const agentRun = (runs ?? [])
+    .filter((r) => r.mode === "agent-live")
+    .sort((a, b) => b._creationTime - a._creationTime)[0];
   const tregRun = (runs ?? [])
     .filter((r) => r.scenario === "competitor-intel")
     .sort((a, b) => b._creationTime - a._creationTime)[0];
-  const hasRuns = Boolean(autopilot || interlock);
+  const hasRuns = Boolean(autopilot || interlock || agentRun);
   const held = runs?.filter((r) => r.status === "paused").length ?? 0;
   const averted = runs?.filter((r) => r.status === "aborted").length ?? 0;
   const activeRuns = runs?.filter((r) => r.status === "running" || r.status === "paused").length ?? 0;
@@ -361,6 +376,7 @@ export default function App() {
               <button className="btn" disabled={isLoading} onClick={() => signIn()}>Sign in · WorkOS</button>
             )}
             <button className="btn btn-ghost" onClick={() => reset({ sandboxId })}>Reset</button>
+            <button className="btn btn-live" disabled={agentBusy} onClick={launchAgent}>{agentBusy ? "Claude is thinking…" : "⚡ Run LIVE agent"}</button>
             <button className="btn btn-primary" onClick={() => start({ sandboxId })}>+ Run scenario</button>
           </div>
         </header>
@@ -380,14 +396,24 @@ export default function App() {
           <div className="briefing">
             <span className="eyebrow">scenario · cleanup-test-customers</span>
             <h2>Same agent. Same dangerous action. Two outcomes.</h2>
-            <p>An AI agent clears “test” Stripe customers — but three live paying accounts match the filter. Run it to watch <b>Autopilot</b> delete them with no gate, while <b>Interlock</b> halts and waits for a human. Everything streams live from Convex.</p>
-            <button className="btn btn-primary" onClick={() => start({ sandboxId })}>+ Run scenario</button>
+            <p>An AI agent clears “test” Stripe customers — but three live paying accounts match the filter. <b>Run the LIVE agent</b> to watch a real Claude model reason about it and ask you before deleting — or run the <b>scripted</b> side-by-side to see Autopilot delete with no gate vs Interlock halting for a human. Everything streams live from Convex.</p>
+            <div className="briefing-cta">
+              <button className="btn btn-live" disabled={agentBusy} onClick={launchAgent}>{agentBusy ? "Claude is thinking…" : "⚡ Run LIVE agent (Claude)"}</button>
+              <button className="btn btn-primary" onClick={() => start({ sandboxId })}>+ Run scripted scenario</button>
+            </div>
           </div>
         ) : (
-          <div className="work-grid">
-            {interlock && <GuardedPanel run={interlock} authed={authed} canApprove={canApprove} onSignIn={signIn} />}
-            {autopilot && <AutopilotCard run={autopilot} />}
-          </div>
+          <>
+            {agentRun && (
+              <GuardedPanel run={agentRun} authed={authed} canApprove={canApprove} onSignIn={signIn} live />
+            )}
+            {(interlock || autopilot) && (
+              <div className="work-grid">
+                {interlock && <GuardedPanel run={interlock} authed={authed} canApprove={canApprove} onSignIn={signIn} />}
+                {autopilot && <AutopilotCard run={autopilot} />}
+              </div>
+            )}
+          </>
         )}
 
         <section className="governed">

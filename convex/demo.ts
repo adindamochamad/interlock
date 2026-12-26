@@ -155,7 +155,8 @@ export const advance = internalMutation({
   handler: async (ctx, { runId, step }) => {
     const run = await ctx.db.get(runId);
     if (!run) return; // run was reset; stop the chain
-    const script = SCRIPTS[run.mode];
+    const script = (SCRIPTS as Record<string, typeof SCRIPTS["autopilot"]>)[run.mode];
+    if (!script) return; // agent-live runs are driven by the Mastra agent, not scripted
     if (step >= script.length) return;
     const node = script[step];
 

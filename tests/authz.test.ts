@@ -1,12 +1,16 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import schema from "./schema";
-import { api } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import schema from "../convex/schema";
+import { api } from "../convex/_generated/api";
+import type { Id } from "../convex/_generated/dataModel";
 
-// Exclude the Treg component module — it is exercised live, and loading its
-// component client here is unnecessary for the authorization tests.
-const modules = import.meta.glob("./**/!(treg).*s");
+// Exclude the Treg + Mastra-agent modules — they are exercised live and their
+// clients (component / Node bundle) are unnecessary for authorization tests.
+const modules = import.meta.glob([
+  "../convex/**/*.ts",
+  "!../convex/treg.ts",
+  "!../convex/agent.ts",
+]);
 
 async function insertPending(
   t: ReturnType<typeof convexTest>,

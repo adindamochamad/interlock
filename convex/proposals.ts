@@ -70,6 +70,8 @@ export const propose = mutation({
     riskLevel: v.union(v.literal("low"), v.literal("medium"), v.literal("high")),
     estimatedSpendUsd: v.number(),
     affectedCount: v.number(),
+    simulated: v.optional(v.boolean()),
+    confidence: v.optional(v.number()),
   },
   handler: async (ctx, a) => {
     const id = await ctx.db.insert("proposals", { ...a, status: "pending" });
@@ -131,6 +133,18 @@ async function applyDecision(
       text: "\u2705 Disaster averted \u2014 3 live customers ($48,200 MRR) preserved; 0 deletions executed.",
     });
     await ctx.db.patch(proposal.runId, { status: "aborted" });
+  }
+
+  // If a REAL Claude agent (Mastra) drove this run, let it write the closing
+  // summary of what the human decided.
+  const run = await ctx.db.get(proposal.runId);
+  if (run?.mode === "agent-live") {
+    await ctx.scheduler.runAfter(0, internal.agent.continueRun, {
+      runId: proposal.runId,
+      decision,
+      summary: proposal.summary,
+      affectedCount: proposal.affectedCount,
+    });
   }
   return decision;
 }

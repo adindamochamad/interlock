@@ -7,13 +7,14 @@
 - **Repo:** https://github.com/adindamochamad/interlock
 - **Frontend:** GitHub Pages (gh-pages branch), Vite + React 19
 - **Convex deployment:** https://mild-horse-666.convex.cloud
-- **Components:** @listeningkit/treg
-- **Partner stack:** convex, workos, treg
-- **Convex features:** schema, indexes, reactive queries, mutations, scheduled functions, RBAC-gated mutations, server-side auth (customJwt), a registered component, actions
+- **Components:** @listeningkit/treg (Convex component)
+- **Agent framework:** Mastra (`@mastra/core`) running Anthropic Claude inside a Convex Node action, with human-in-the-loop tool approval wired to Convex
+- **Partner stack:** convex, workos, treg, mastra
+- **Convex features:** schema, indexes, reactive queries, mutations, scheduled functions, RBAC-gated mutations, server-side auth (customJwt), a registered component, actions, Node actions (the Mastra agent loop), convex-test unit tests
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
-- **AI models:** none
+- **AI models:** Anthropic Claude (`claude-sonnet-5-6`) via Mastra — a real LLM agent decides when to request human approval; no scripted decisions on the LIVE path
 - **Started:** 2026-12-23T13:03:00Z
-- **Last updated:** 2026-12-23T17:30:00Z
+- **Last updated:** 2026-12-26T14:30:00Z
 
 ## Partner evidence
 
@@ -21,8 +22,12 @@
 - **Authorization model (exact, so the claim matches the code):** `proposals.decide` enforces TWO gates against the WorkOS token Convex validated server-side — (1) **org scope**: `run.orgId` must equal the caller's org (`orgId` claim, or a private `user:<subject>` org when they have none), so one organization can never decide another's proposal; (2) **role**: inside a real WorkOS org only `approver`/`admin` may decide — there is no implicit-approver fallback. `agentRuns.list/get` and `proposals.listByRun/pending` are scoped through the `by_org` index, so a caller only ever sees the public demo sandbox plus their own org. A separate `proposals.demoDecide` powers the public sandbox (`orgId: "demo-org"`): a visitor with no account can run the scenario and **reject** the risky action — the audit row records `guest · public demo (not an authorized approver)` — but a guest can never release anything that spends real money; that still requires a verified WorkOS approver (`convex/proposals.ts`, `convex/agentRuns.ts`)
 - **WorkOS:** AuthKit sign-in gates the risky decision — anyone can watch the live demo, but approving/rejecting requires a verified WorkOS session (`@workos-inc/authkit-react`); Convex validates the WorkOS access token server-side on every authenticated call via a customJwt provider; `proposals.decide` reads the verified identity + org role from the token (`ctx.auth.getUserIdentity()`) so only an approver can release/stop the agent — the client cannot spoof it (`convex/auth.config.ts`, `src/main.tsx`, `src/App.tsx`, `convex/proposals.ts`)
 - **Treg:** the official `@listeningkit/treg` Convex component is registered (`convex/convex.config.ts`, with `TREG_TOKEN` bound into the component) and used from a Convex action to run a REAL, spend-capped external tool call (`spyfu.google.domain.competitors`, $0.05 cap) once a human approves; the result + an audit receipt are logged. Verified live: a real call returned actual competitor data for `convex.dev` (`convex/treg.ts`, `convex/convex.config.ts`, `convex/proposals.ts`, `src/App.tsx`)
+- **Mastra:** a real Mastra `Agent` runs **Anthropic Claude** (`claude-sonnet-5-6`) inside a Convex Node action (`convex/agent.ts`). The agent is given real tools (`scan_customers`, `delete_customers`) via `createTool`; **Claude itself decides** to call the destructive tool, and that tool does not execute — it calls `proposals.propose`, which pauses the run for human approval. The agent's real reasoning streams to the Convex activity feed; on a human decision, a scheduled second Claude call writes the plain-language outcome summary (`convex/agent.ts`, `convex/agentDb.ts`, `convex/proposals.ts`, `src/App.tsx`). Verified live on the deployed URL: clicking "Run LIVE agent" made Claude scan the data, catch 3 live paying customers ($48,200 MRR) hidden among 1,243 "test" accounts, self-report 5% confidence, and route the deletion to a human — who rejected it. This is the real version of the scripted demo: no hardcoded decisions on the LIVE path.
 
 ## Log
+
+### 2026-12-26 - a REAL Claude agent (Mastra), not a script
+The sharpest criticism was that the "agent" was theater: `convex/demo.ts` hardcoded the steps and the $48,200 number. Fixed by adding a genuine LLM agent. `convex/agent.ts` (a Convex Node action, `"use node"`) builds a Mastra `Agent` on Anthropic Claude (`claude-sonnet-5-6`, key in `ANTHROPIC_API_KEY`) with two real tools: `scan_customers` returns the cleanup dataset, and `delete_customers` is destructive — but its `execute` never deletes; it calls `proposals.propose`, pausing the run for a human. Claude decides, on its own, to route the deletion and reports its own risk + confidence. Its reasoning streams to the Convex feed; `proposals.applyDecision` schedules `agent.continueRun`, a second Claude call that writes the closing summary. The scripted side-by-side stays as an instant, deterministic fallback so a judge is never blocked by LLM latency. Verified end-to-end both headlessly (`convex run agent:startRun`) and live in the browser: Claude flagged the 3 live payers, set confidence to 0.05, the guest rejected, and the run aborted with "Disaster averted". Mastra is now the 4th genuinely-used partner. (Also: authorization is unit-tested with `convex-test` — 10 cases — and runs in CI.)
 
 ### 2026-12-23 - working tree
 Scaffolded the app and built the realtime core. Convex schema for agent runs, risky action proposals, an immutable approval decision trail, and an `events` activity stream, with indexes on runId/status/org. Provisioned a cloud dev deployment and pushed the schema + functions (indexes agentRuns.by_org, proposals.by_run, proposals.by_status, decisions.by_proposal, events.by_run are live).
