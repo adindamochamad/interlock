@@ -355,7 +355,7 @@ export default function App() {
         </div>
 
         {!authed && (
-          <div className="notice"><i className="led led-amber" /><span><b>Demo mode.</b> Anyone can watch runs. Releasing or aborting a risky action needs a verified WorkOS session — enforced in Convex.</span></div>
+          <div className="notice"><i className="led led-amber" /><span><b>Demo mode — no account needed.</b> You can run the scenario and reject the risky action right here; your decision is logged as <b>guest</b>. Spending real money still needs a verified WorkOS approver, and real orgs only ever see their own runs — both enforced in Convex.</span></div>
         )}
 
         {!hasRuns ? (
