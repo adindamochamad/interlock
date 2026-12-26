@@ -28,6 +28,7 @@ export default defineSchema({
     riskLevel: v.union(v.literal("low"), v.literal("medium"), v.literal("high")),
     estimatedSpendUsd: v.number(), // from Treg spend-cap metadata
     affectedCount: v.number(),
+    simulated: v.optional(v.boolean()), // false = really execute via Treg on approve
     status: v.union(
       v.literal("pending"),
       v.literal("approved"),

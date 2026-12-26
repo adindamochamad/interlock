@@ -107,6 +107,26 @@ body {
 }
 .demo-banner b { color: var(--text); }
 
+/* ---- treg section ---- */
+.treg-section {
+  margin-top: 22px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+  border-top: 3px solid var(--accent);
+}
+.treg-head {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 18px; flex-wrap: wrap; margin-bottom: 14px;
+}
+.treg-head h2 { margin: 0 0 4px; font-size: 16px; }
+.treg-sub { margin: 0; max-width: 520px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.treg-sub code { font-family: var(--mono); color: var(--text); background: var(--panel-2); padding: 1px 5px; border-radius: 5px; }
+.treg-input { display: flex; gap: 8px; align-items: center; }
+.treg-input .reason { width: 190px; margin: 0; }
+.treg-section .run { margin-top: 2px; }
+
 /* ---- grid ---- */
 .grid {
   margin-top: 24px;

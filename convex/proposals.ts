@@ -1,4 +1,5 @@
 import { query, mutation } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { v } from "convex/values";
 
 // Realtime: all screens subscribe to the pending/decided proposals for a run.
@@ -95,15 +96,19 @@ export const decide = mutation({
         kind: "decision",
         text: `\u2705 Approved by ${actorId} \u2014 releasing the agent to execute.`,
       });
-      // Agent resumes and runs the action. (Real execution is wired through the
-      // Treg component; here the approved outcome is recorded.)
       await ctx.db.patch(proposal.runId, { status: "running" });
-      await ctx.db.insert("events", {
-        runId: proposal.runId,
-        kind: "executed",
-        text: `Executed ${proposal.tool} on ${proposal.affectedCount} records (human-approved).`,
-      });
-      await ctx.db.patch(proposal.runId, { status: "completed" });
+      if (proposal.simulated === false) {
+        // Real, spend-capped execution happens in an action (external fetch via
+        // the Treg component). It records the outcome and completes the run.
+        await ctx.scheduler.runAfter(0, internal.treg.execute, { proposalId });
+      } else {
+        await ctx.db.insert("events", {
+          runId: proposal.runId,
+          kind: "executed",
+          text: `Executed ${proposal.tool} on ${proposal.affectedCount} records (human-approved, simulated — no real deletion).`,
+        });
+        await ctx.db.patch(proposal.runId, { status: "completed" });
+      }
     } else {
       await ctx.db.insert("events", {
         runId: proposal.runId,

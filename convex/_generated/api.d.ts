@@ -12,6 +12,7 @@ import type * as agentRuns from "../agentRuns.js";
 import type * as demo from "../demo.js";
 import type * as events from "../events.js";
 import type * as proposals from "../proposals.js";
+import type * as treg from "../treg.js";
 
 import type {
   ApiFromModules,
@@ -24,6 +25,7 @@ declare const fullApi: ApiFromModules<{
   demo: typeof demo;
   events: typeof events;
   proposals: typeof proposals;
+  treg: typeof treg;
 }>;
 
 /**
@@ -52,4 +54,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  treg: import("@listeningkit/treg/_generated/component.js").ComponentApi<"treg">;
+};

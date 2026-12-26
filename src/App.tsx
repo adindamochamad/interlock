@@ -160,11 +160,14 @@ export default function App() {
   const runs = useQuery(api.agentRuns.list);
   const start = useMutation(api.demo.startScenario);
   const reset = useMutation(api.demo.reset);
+  const requestLiveTool = useMutation(api.treg.requestLiveTool);
+  const [domain, setDomain] = useState("convex.dev");
 
   const authed = !!user;
   const canApprove = authed && roleCanApprove(role);
-  const autopilot = runs?.find((r) => r.mode === "autopilot");
-  const interlock = runs?.find((r) => r.mode === "interlock");
+  const autopilot = runs?.find((r) => r.mode === "autopilot" && r.scenario === "cleanup-test-customers");
+  const interlock = runs?.find((r) => r.mode === "interlock" && r.scenario === "cleanup-test-customers");
+  const tregRun = runs?.find((r) => r.scenario === "competitor-intel");
   const hasRuns = Boolean(autopilot || interlock);
 
   return (
@@ -229,9 +232,36 @@ export default function App() {
         </main>
       )}
 
+      <section className="treg-section">
+        <div className="treg-head">
+          <div>
+            <h2>Governed execution — live via Treg</h2>
+            <p className="treg-sub">
+              A <b>real</b>, spend-capped external tool call (<code>$0.05</code> cap). The
+              agent requests it, Interlock holds it for approval, and on approve Convex
+              executes it through the <b>Treg</b> component and logs the receipt.
+            </p>
+          </div>
+          <div className="treg-input">
+            <input
+              className="reason"
+              value={domain}
+              onChange={(e) => setDomain(e.target.value)}
+              placeholder="domain e.g. convex.dev"
+            />
+            <button className="btn btn-primary" onClick={() => requestLiveTool({ domain })}>
+              Agent: request tool run
+            </button>
+          </div>
+        </div>
+        {tregRun && (
+          <RunColumn run={tregRun} authed={authed} canApprove={canApprove} onSignIn={signIn} />
+        )}
+      </section>
+
       <footer className="foot">
         Built on <b>Convex</b> (realtime DB + scheduler) · <b>WorkOS</b> AuthKit
-        (verified auth + role) · Treg (gated tool execution) — Build Break
+        (verified auth + role) · <b>Treg</b> (spend-capped tool execution) — Build Break
       </footer>
     </div>
   );
