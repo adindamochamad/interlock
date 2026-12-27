@@ -379,3 +379,17 @@ body {
   .work { padding: 18px 16px 40px; }
 }
 @media (max-width: 520px) { .acts { grid-template-columns: 1fr; } .gov-input { width: 100%; } .gov-field { flex: 1; width: auto; } }
+/* Below ~470px the horizontal rail stopped shrinking: four icon+label nav items
+   plus the mark and avatar have a min-content width of 473px, and because a
+   flex item defaults to min-width:auto it refused to go under that — so the
+   WHOLE page acquired a 473px floor and a 360px phone got a horizontal
+   scrollbar with the KPIs and buttons cut off. Measured at a true 360px
+   viewport, not eyeballed in an emulator that clamps. Drop the labels here
+   (they return the moment there is room) and let the rail shrink. */
+@media (max-width: 560px) {
+  .rail { min-width: 0; }
+  .rail-nav { min-width: 0; }
+  .navitem { min-width: 0; padding: 9px 11px; }
+  .navitem span { display: none; }
+  .work { padding: 16px 12px 36px; }
+}
