@@ -2,24 +2,12 @@ import { query, mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
+import type { Claims } from "./authz";
+import { DEMO_ORG, actorOrgOf, isSandbox } from "./authz";
+import { learnFromDecisions, policyFor, recordSignal } from "./policies";
 
-// Legacy shared sandbox id (kept so any old rows stay readable).
-export const DEMO_ORG = "demo-org";
-
-type Claims = { role?: string | null; orgId?: string | null; org_id?: string | null };
-
-// A "sandbox" org is public and guest-decidable, isolated PER VISITOR
-// (`demo:<random>`), so two judges opening the URL never collide and a guest's
-// Reset only clears their own sandbox. Everything else is a private WorkOS org.
-export function isSandbox(orgId: string): boolean {
-  return orgId === DEMO_ORG || orgId.startsWith("demo:");
-}
-
-// The org a caller acts in: their WorkOS organization, or a private per-user org
-// when they have none. Used to scope every read and every decision.
-export function actorOrgOf(identity: { subject: string } & Claims): string {
-  return identity.orgId ?? identity.org_id ?? `user:${identity.subject}`;
-}
+// Re-exported so existing callers (agentRuns, demo, treg) keep their imports.
+export { DEMO_ORG, actorOrgOf, isSandbox };
 
 // Realtime: all screens subscribe to the proposals for a run they can see.
 export const listByRun = query({
@@ -74,6 +62,35 @@ export const propose = mutation({
     confidence: v.optional(v.number()),
   },
   handler: async (ctx, a) => {
+    const run = await ctx.db.get(a.runId);
+    if (!run) throw new Error("Run not found");
+
+    // TRUST LEDGER, enforced first. If the human already taught Interlock that
+    // this exact shape of action is never allowed, the agent is stopped here —
+    // nobody gets woken up. This is what stops an approval queue from growing
+    // forever as the agent gets busier.
+    const rule = await policyFor(ctx, run.orgId, a.tool, a.affectedCount);
+    if (rule) {
+      const id = await ctx.db.insert("proposals", {
+        ...a,
+        status: "rejected",
+        decidedBy: "standing rule",
+        decidedAt: Date.now(),
+      });
+      await ctx.db.insert("events", {
+        runId: a.runId,
+        kind: "decision",
+        text: `\u{1f6e1} Auto-blocked by your standing rule: ${rule.condition}. No human was asked.`,
+      });
+      await ctx.db.insert("events", {
+        runId: a.runId,
+        kind: "blocked",
+        text: "\u2705 Blocked before it reached anyone \u2014 autonomy you granted, enforced by Convex.",
+      });
+      await ctx.db.patch(a.runId, { status: "aborted" });
+      return id;
+    }
+
     const id = await ctx.db.insert("proposals", { ...a, status: "pending" });
     await ctx.db.insert("events", {
       runId: a.runId,
@@ -133,6 +150,29 @@ async function applyDecision(
       text: "\u2705 Disaster averted \u2014 3 live customers ($48,200 MRR) preserved; 0 deletions executed.",
     });
     await ctx.db.patch(proposal.runId, { status: "aborted" });
+  }
+
+  // TRUST LEDGER — learn from what the human just taught us. Two consistent
+  // rejections of the same tool and Interlock proposes a standing rule, so the
+  // next identical request never has to interrupt anyone.
+  const decidedRun = await ctx.db.get(proposal.runId);
+  if (decidedRun) {
+    await recordSignal(
+      ctx,
+      decidedRun.orgId,
+      proposal.tool,
+      decision,
+      proposal.affectedCount,
+      actorId,
+    );
+    const lesson = await learnFromDecisions(ctx, decidedRun.orgId, proposal.tool);
+    if (lesson) {
+      await ctx.db.insert("events", {
+        runId: proposal.runId,
+        kind: "system",
+        text: lesson,
+      });
+    }
   }
 
   // If a REAL Claude agent (Mastra) drove this run, let it write the closing

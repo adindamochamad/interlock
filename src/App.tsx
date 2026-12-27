@@ -264,6 +264,94 @@ function TregPanel({ run, authed, canApprove, onSignIn }: {
   );
 }
 
+/* ---------------- trust ledger ---------------- */
+// Autonomy is EARNED here, not hard-coded. Every decision teaches Interlock;
+// after two consistent rejections it proposes a standing rule, and once a human
+// confirms it the agent is stopped up front — nobody gets interrupted again.
+function TrustLedger({ sandboxId, authed }: { sandboxId: string; authed: boolean }) {
+  const policies = useQuery(api.policies.listByOrg, { sandboxId }) ?? [];
+  const confirm = useMutation(api.policies.confirm);
+  const revoke = useMutation(api.policies.revoke);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function run(fn: () => Promise<unknown>, id: string) {
+    setBusy(id); setErr(null);
+    try { await fn(); }
+    catch (e) { setErr(e instanceof Error ? e.message : "Failed"); }
+    finally { setBusy(null); }
+  }
+
+  const active = policies.filter((p) => p.status === "active");
+  const suggested = policies.filter((p) => p.status === "suggested");
+
+  return (
+    <section className="ledger" id="ledger">
+      <div className="ledger-head">
+        <div>
+          <span className="eyebrow">Trust ledger</span>
+          <h2>Autonomy the agent earned</h2>
+          <p>
+            A queue that only ever asks doesn’t scale — eventually you rubber-stamp it. So every
+            decision here is a <b>training signal</b>: reject the same action twice and Interlock
+            proposes a standing rule. Confirm it once and the agent is stopped <b>before</b> anyone
+            is woken up. Revocable at any time.
+          </p>
+        </div>
+        <div className="ledger-stat">
+          <span className="ledger-n">{pad2(active.length)}</span>
+          <span className="ledger-s">rules enforced</span>
+        </div>
+      </div>
+
+      {!policies.length ? (
+        <div className="ledger-empty">
+          <Icon name="gate" size={16} />
+          <span>
+            Nothing learned yet. Reject the risky delete <b>twice</b> (run the agent again after
+            rejecting) and Interlock will propose its first rule here.
+          </span>
+        </div>
+      ) : (
+        <ul className="rules">
+          {[...suggested, ...active].map((p) => (
+            <li key={p._id} className={`rule rule-${p.status}`}>
+              <span className="rule-ic"><Icon name={p.status === "active" ? "check" : "assess"} /></span>
+              <div className="rule-body">
+                <div className="rule-top">
+                  <code className="rule-cond">{p.condition}</code>
+                  <span className={`pill pill-${p.status === "active" ? "low" : "medium"}`}>
+                    {p.status === "active" ? "enforced" : "suggested"}
+                  </span>
+                </div>
+                <p className="rule-why">{p.rationale}</p>
+                <span className="rule-meta">
+                  learned from <b>{p.learnedFrom}</b> human decision{p.learnedFrom === 1 ? "" : "s"}
+                  {p.confirmedBy ? ` · confirmed by ${p.confirmedBy}` : ""}
+                  {authed ? "" : " · guest sandbox"}
+                </span>
+              </div>
+              <div className="rule-acts">
+                {p.status === "suggested" && (
+                  <button className="act act-approve" disabled={busy === p._id}
+                    onClick={() => run(() => confirm({ policyId: p._id, sandboxId }), p._id)}>
+                    Make it a rule
+                  </button>
+                )}
+                <button className="act act-reject" disabled={busy === p._id}
+                  onClick={() => run(() => revoke({ policyId: p._id, sandboxId }), p._id)}>
+                  {p.status === "active" ? "Revoke" : "Dismiss"}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {err && <p className="appr-note err">⚠ {err}</p>}
+    </section>
+  );
+}
+
 /* ---------------- app ---------------- */
 // A private per-browser sandbox id so two visitors never collide, and Reset
 // only clears your own runs. Signed-in users act in their real WorkOS org
@@ -286,6 +374,8 @@ export default function App() {
   const { user, role, isLoading, signIn, signOut } = useAuth();
   const [sandboxId] = useState(getSandboxId);
   const runs = useQuery(api.agentRuns.list, { sandboxId });
+  const rules = useQuery(api.policies.listByOrg, { sandboxId });
+  const rulesActive = rules?.filter((p) => p.status === "active").length ?? 0;
   const start = useMutation(api.demo.startScenario);
   const reset = useMutation(api.demo.reset);
   const requestLiveTool = useMutation(api.treg.requestLiveTool);
@@ -392,7 +482,7 @@ export default function App() {
           <div className="kpi"><span className="kpi-l">Active runs</span><span className="kpi-v">{pad2(activeRuns)}</span><span className="kpi-s">of {pad2(runs?.length ?? 0)} total</span></div>
           <div className="kpi"><span className="kpi-l">Waiting for you</span><span className={`kpi-v ${held ? "amber" : ""}`}>{pad2(held)}</span><span className="kpi-s">held for review</span></div>
           <div className="kpi"><span className="kpi-l">Disasters averted</span><span className={`kpi-v ${averted ? "green" : ""}`}>{pad2(averted)}</span><span className="kpi-s">this session</span></div>
-          <div className="kpi"><span className="kpi-l">Session</span><span className="kpi-v mono">{clock}</span><span className="kpi-s">UTC · {authed ? "WorkOS" : "guest"}</span></div>
+          <div className="kpi"><span className="kpi-l">Autonomy granted</span><span className={`kpi-v ${rulesActive ? "green" : ""}`}>{pad2(rulesActive)}</span><span className="kpi-s">standing rules · {clock} UTC</span></div>
         </div>
 
         {!authed && (
@@ -426,6 +516,8 @@ export default function App() {
             )}
           </>
         )}
+
+        <TrustLedger sandboxId={sandboxId} authed={authed} />
 
         <section className="governed">
           <div className="gov-head">

@@ -11,8 +11,10 @@
 import type * as agent from "../agent.js";
 import type * as agentDb from "../agentDb.js";
 import type * as agentRuns from "../agentRuns.js";
+import type * as authz from "../authz.js";
 import type * as demo from "../demo.js";
 import type * as events from "../events.js";
+import type * as policies from "../policies.js";
 import type * as proposals from "../proposals.js";
 import type * as treg from "../treg.js";
 
@@ -26,8 +28,10 @@ declare const fullApi: ApiFromModules<{
   agent: typeof agent;
   agentDb: typeof agentDb;
   agentRuns: typeof agentRuns;
+  authz: typeof authz;
   demo: typeof demo;
   events: typeof events;
+  policies: typeof policies;
   proposals: typeof proposals;
   treg: typeof treg;
 }>;

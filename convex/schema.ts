@@ -53,6 +53,40 @@ export default defineSchema({
     count: v.number(),
   }).index("by_key", ["key"]),
 
+  // THE TRUST LEDGER. Every human decision is a training signal: after two
+  // consistent calls on the same tool, Interlock proposes a standing rule so
+  // the human stops being a button and starts teaching the boundary of
+  // autonomy. An `active` rule is enforced in `proposals.propose` BEFORE a
+  // human is ever woken — the queue stops growing instead of scaling forever.
+  policies: defineTable({
+    orgId: v.string(),
+    tool: v.string(),
+    minAffected: v.number(), // applies when affectedCount >= this
+    condition: v.string(), // human-readable form of the rule
+    verdict: v.union(v.literal("auto_block"), v.literal("auto_allow")),
+    rationale: v.string(), // why, in plain language
+    learnedFrom: v.number(), // how many consistent human decisions taught it
+    status: v.union(
+      v.literal("suggested"), // Interlock proposes it; a human must confirm
+      v.literal("active"), // enforced before any human is asked
+    ),
+    confirmedBy: v.optional(v.string()),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_org_tool", ["orgId", "tool"]),
+
+  // What the ledger actually learns from. Kept SEPARATE from `proposals`
+  // because re-running the demo scenario clears its runs — the lesson a human
+  // taught must outlive the run that taught it. Only an explicit Reset (or
+  // leaving the org) clears these.
+  trustSignals: defineTable({
+    orgId: v.string(),
+    tool: v.string(),
+    decision: v.union(v.literal("approve"), v.literal("reject")),
+    affectedCount: v.number(),
+    actorId: v.string(),
+  }).index("by_org_tool", ["orgId", "tool"]),
+
   // Immutable audit trail of every human decision.
   decisions: defineTable({
     proposalId: v.id("proposals"),

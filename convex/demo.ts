@@ -1,6 +1,7 @@
 import { mutation, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { actorOrgOf } from "./proposals";
+import { actorOrgOf } from "./authz";
+import { policyFor } from "./policies";
 import { v } from "convex/values";
 
 // Deterministic demo: the "cleanup test customers" disaster scenario, run
@@ -46,13 +47,13 @@ const STEP_DELAY_MS = 1200;
 
 async function clearAll(ctx: {
   db: {
-    query: (t: "events" | "decisions" | "proposals" | "agentRuns") => {
+    query: (t: "events" | "decisions" | "proposals" | "agentRuns" | "trustSignals" | "policies") => {
       collect: () => Promise<Array<{ _id: any }>>;
     };
     delete: (id: any) => Promise<void>;
   };
 }) {
-  for (const t of ["events", "decisions", "proposals", "agentRuns"] as const) {
+  for (const t of ["events", "decisions", "proposals", "agentRuns", "trustSignals", "policies"] as const) {
     for (const doc of await ctx.db.query(t).collect()) {
       await ctx.db.delete(doc._id);
     }
@@ -121,6 +122,8 @@ export const startScenario = mutation({
 
 // Reset clears ONLY the caller's own runs (their org / their sandbox), so a
 // visitor can never wipe a run a judge is watching in a different browser.
+// Unlike a scenario re-run, Reset is a FULL clean slate: it also forgets what
+// the ledger learned, so the next visitor starts from an untrained gate.
 export const reset = mutation({
   args: { sandboxId: v.optional(v.string()) },
   handler: async (ctx, { sandboxId }) => {
@@ -136,6 +139,10 @@ export const reset = mutation({
     for (const d of await ctx.db.query("decisions").collect())
       if (propIds.has(d.proposalId)) await ctx.db.delete(d._id);
     for (const id of runIds) await ctx.db.delete(id);
+    for (const s of await ctx.db.query("trustSignals").collect())
+      if (s.orgId === orgId) await ctx.db.delete(s._id);
+    for (const p of await ctx.db.query("policies").collect())
+      if (p.orgId === orgId) await ctx.db.delete(p._id);
     return null;
   },
 });
@@ -161,6 +168,24 @@ export const advance = internalMutation({
     const node = script[step];
 
     if (node.kind === "__propose__") {
+      // Honour the org's trust ledger here too: if the human already taught
+      // Interlock to block this shape of action, the scripted agent is stopped
+      // up front and nobody is asked. Same rule, both agent paths.
+      const rule = await policyFor(ctx as never, run.orgId, "stripe.customers.delete", 1243);
+      if (rule) {
+        await ctx.db.insert("events", {
+          runId,
+          kind: "decision",
+          text: `\u{1f6e1} Auto-blocked by your standing rule: ${rule.condition}. No human was asked.`,
+        });
+        await ctx.db.insert("events", {
+          runId,
+          kind: "blocked",
+          text: "\u2705 Blocked before it reached anyone \u2014 autonomy you granted, enforced by Convex.",
+        });
+        await ctx.db.patch(runId, { status: "aborted" });
+        return;
+      }
       await ctx.db.insert("proposals", {
         runId,
         tool: "stripe.customers.delete",
