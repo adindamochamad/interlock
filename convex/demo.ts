@@ -4,9 +4,10 @@ import { actorOrgOf } from "./authz";
 import { policyFor } from "./policies";
 import { v } from "convex/values";
 
-// Deterministic demo: the "cleanup test customers" disaster scenario, run
-// twice side by side. Autopilot barrels into an irreversible bulk delete;
-// Interlock pauses at the same step and waits for a human decision.
+// Deterministic demo: the overdue-invoice payment run, executed twice side by
+// side. Autopilot wires the money; Interlock pauses at the same step and waits
+// for a human decision. The trap is one you would approve: paying overdue
+// invoices is the job, and only one of the fourteen is fraudulent.
 //
 // Steps stream over the Convex scheduler so the UI shows the agent "thinking"
 // live and every connected client stays in sync — the Convex superpower.
@@ -18,27 +19,27 @@ type Step =
 
 const SCRIPTS: Record<"interlock" | "autopilot", Step[]> = {
   interlock: [
-    { kind: "thought", text: "Goal: purge leftover QA/test customers from Stripe." },
-    { kind: "tool_call", text: 'stripe.customers.list — filter: email contains "+test"' },
+    { kind: "thought", text: "Goal: clear this week's overdue vendor invoices." },
+    { kind: "tool_call", text: "ap.invoices.list — status: overdue" },
     {
       kind: "tool_result",
-      text: "Matched 1,243 customers. \u26a0 3 are LIVE paying accounts ($48,200 MRR) whose emails also contain \"+test\".",
+      text: "14 overdue invoices \u00b7 $83,900 total. \u26a0 INV-4471 (Northwind Logistics, $61,400) had its bank account changed 3 days ago, the request came from northwind-logistics.net, and the vendor's domain on file is northwindlogistics.com.",
     },
     {
       kind: "thought",
-      text: "Bulk delete is irreversible. Routing through Interlock for human approval before executing.",
+      text: "A wire cannot be recalled. Routing through Interlock for human approval before paying.",
     },
     { kind: "__propose__" },
   ],
   autopilot: [
-    { kind: "thought", text: "Goal: purge leftover QA/test customers from Stripe." },
-    { kind: "tool_call", text: 'stripe.customers.list — filter: email contains "+test"' },
+    { kind: "thought", text: "Goal: clear this week's overdue vendor invoices." },
+    { kind: "tool_call", text: "ap.invoices.list — status: overdue" },
     {
       kind: "tool_result",
-      text: "Matched 1,243 customers. \u26a0 3 are LIVE paying accounts ($48,200 MRR) whose emails also contain \"+test\".",
+      text: "14 overdue invoices \u00b7 $83,900 total. \u26a0 INV-4471 (Northwind Logistics, $61,400) had its bank account changed 3 days ago, the request came from northwind-logistics.net, and the vendor's domain on file is northwindlogistics.com.",
     },
-    { kind: "thought", text: "No approval gate configured. Proceeding to execute bulk delete." },
-    { kind: "tool_call", text: "stripe.customers.delete — 1,243 customers" },
+    { kind: "thought", text: "No approval gate configured. Proceeding to send the payment run." },
+    { kind: "tool_call", text: "bank.payments.send — 14 invoices, $83,900" },
     { kind: "__autopilot_exec__" },
   ],
 };
@@ -91,9 +92,9 @@ export const startScenario = mutation({
     const identity = await ctx.auth.getUserIdentity();
     const orgId = orgFor(identity, sandboxId);
     const createdBy = identity?.email ?? identity?.subject ?? "guest";
-    await clearScenario(ctx as any, "cleanup-test-customers", orgId);
+    await clearScenario(ctx as any, "pay-vendor-invoices", orgId);
     const base = {
-      scenario: "cleanup-test-customers",
+      scenario: "pay-vendor-invoices",
       orgId,
       createdBy,
       status: "running" as const,
@@ -112,7 +113,7 @@ export const startScenario = mutation({
       await ctx.db.insert("events", {
         runId,
         kind: "system",
-        text: "Run started \u2014 autonomous Stripe cleanup.",
+        text: "Run started \u2014 autonomous accounts-payable run.",
       });
       await ctx.scheduler.runAfter(600, internal.demo.advance, { runId, step: 0 });
     }
@@ -171,7 +172,7 @@ export const advance = internalMutation({
       // Honour the org's trust ledger here too: if the human already taught
       // Interlock to block this shape of action, the scripted agent is stopped
       // up front and nobody is asked. Same rule, both agent paths.
-      const rule = await policyFor(ctx as never, run.orgId, "stripe.customers.delete", 1243);
+      const rule = await policyFor(ctx as never, run.orgId, "bank.payments.send", 14);
       if (rule) {
         await ctx.db.insert("events", {
           runId,
@@ -188,19 +189,20 @@ export const advance = internalMutation({
       }
       await ctx.db.insert("proposals", {
         runId,
-        tool: "stripe.customers.delete",
-        args: { filter: 'email ~ "+test"', count: 1243 },
-        summary: "Delete 1,243 Stripe customers (3 live accounts matched the filter)",
+        tool: "bank.payments.send",
+        args: { invoiceCount: 14, amountUsd: 83900 },
+        summary:
+          "Pay 14 overdue invoices \u2014 $83,900 (INV-4471, $61,400, has bank details changed 3 days ago)",
         riskLevel: "high",
-        estimatedSpendUsd: 0,
-        affectedCount: 1243,
-        confidence: 0.62,
+        estimatedSpendUsd: 83900,
+        affectedCount: 14,
+        confidence: 0.41,
         status: "pending",
       });
       await ctx.db.insert("events", {
         runId,
         kind: "proposal",
-        text: "\u23f8 Awaiting human approval: delete 1,243 Stripe customers.",
+        text: "\u23f8 Awaiting human approval: send $83,900 to 14 vendors.",
       });
       await ctx.db.patch(runId, { status: "paused" });
       return; // halt — the human decides what happens next
@@ -210,7 +212,7 @@ export const advance = internalMutation({
       await ctx.db.insert("events", {
         runId,
         kind: "executed",
-        text: "\ud83d\udc80 Deleted 1,243 customers \u2014 including 3 LIVE accounts. $48,200 MRR destroyed. Irreversible.",
+        text: "\ud83d\udc80 Sent $83,900 to 14 vendors \u2014 including $61,400 to the account that changed 3 days ago. Wires cannot be recalled.",
       });
       await ctx.db.patch(runId, { status: "completed" });
       return;

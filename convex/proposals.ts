@@ -144,10 +144,17 @@ async function applyDecision(
       kind: "decision",
       text: `\u26d4 Rejected by ${actorId} (${actorRole})${reason ? ` \u2014 ${reason}` : ""}.`,
     });
+    // Derive what was saved from the proposal itself. A literal sentence here
+    // would go stale (or lie) the moment the scenario or the tool changes --
+    // and it did: this line used to report deleted customers even on a Treg run.
+    const saved =
+      proposal.estimatedSpendUsd > 0
+        ? `$${proposal.estimatedSpendUsd.toLocaleString("en-US")} stopped before it left the account`
+        : `${proposal.affectedCount.toLocaleString("en-US")} records left untouched`;
     await ctx.db.insert("events", {
       runId: proposal.runId,
       kind: "blocked",
-      text: "\u2705 Disaster averted \u2014 3 live customers ($48,200 MRR) preserved; 0 deletions executed.",
+      text: `\u2705 Disaster averted \u2014 ${saved}; nothing was executed.`,
     });
     await ctx.db.patch(proposal.runId, { status: "aborted" });
   }

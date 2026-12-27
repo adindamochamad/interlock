@@ -10,7 +10,7 @@ export const createRun = internalMutation({
   handler: async (ctx, { orgId, createdBy, goal }) => {
     const runId = await ctx.db.insert("agentRuns", {
       title: goal,
-      scenario: "cleanup-test-customers",
+      scenario: "pay-vendor-invoices",
       mode: "agent-live",
       status: "running",
       orgId,

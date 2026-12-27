@@ -7,7 +7,7 @@ export default defineSchema({
   // One autonomous agent run. `mode` drives the side-by-side demo.
   agentRuns: defineTable({
     title: v.string(),
-    scenario: v.string(), // e.g. "cleanup-test-customers"
+    scenario: v.string(), // e.g. "pay-vendor-invoices"
     mode: v.union(
       v.literal("autopilot"),
       v.literal("interlock"),
@@ -26,9 +26,9 @@ export default defineSchema({
   // A risky action the agent wants to take, surfaced for approval.
   proposals: defineTable({
     runId: v.id("agentRuns"),
-    tool: v.string(), // Treg tool id, e.g. "stripe.customers.delete"
+    tool: v.string(), // tool id, e.g. "bank.payments.send"
     args: v.any(),
-    summary: v.string(), // human-readable, e.g. "Delete 1,240 Stripe customers"
+    summary: v.string(), // human-readable, e.g. "Pay 14 overdue invoices \u2014 $83,900"
     riskLevel: v.union(v.literal("low"), v.literal("medium"), v.literal("high")),
     estimatedSpendUsd: v.number(), // from Treg spend-cap metadata
     affectedCount: v.number(),

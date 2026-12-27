@@ -13,14 +13,14 @@ const modules = import.meta.glob([
 ]);
 
 const SANDBOX = "demo:test";
-const TOOL = "stripe.customers.delete";
+const TOOL = "bank.payments.send";
 
 async function seedRun(t: ReturnType<typeof convexTest>, orgId: string) {
   return await t.run(
     async (ctx) =>
       await ctx.db.insert("agentRuns", {
-        title: "Cleanup agent",
-        scenario: "cleanup-test-customers",
+        title: "Payables agent",
+        scenario: "pay-vendor-invoices",
         // "interlock", not "agent-live": a decided agent-live run schedules the
         // Mastra Node action, which is deliberately excluded from these modules.
         mode: "interlock",
@@ -31,18 +31,18 @@ async function seedRun(t: ReturnType<typeof convexTest>, orgId: string) {
   );
 }
 
-/** Propose a risky delete, then have a guest reject it (the teaching signal). */
+/** Propose a risky payment, then have a guest reject it (the teaching signal). */
 async function proposeAndReject(
   t: ReturnType<typeof convexTest>,
   orgId: string,
-  affectedCount = 1243,
+  affectedCount = 14,
 ) {
   const runId = await seedRun(t, orgId);
   const proposalId = (await t.mutation(api.proposals.propose, {
     runId,
     tool: TOOL,
-    args: { count: affectedCount },
-    summary: `Delete ${affectedCount} customers`,
+    args: { invoiceCount: affectedCount },
+    summary: `Pay ${affectedCount} overdue invoices`,
     riskLevel: "high",
     estimatedSpendUsd: 0,
     affectedCount,
@@ -77,7 +77,7 @@ describe("trust ledger — learning from human decisions", () => {
     expect(learned[0].verdict).toBe("auto_block");
     expect(learned[0].learnedFrom).toBe(2);
     expect(learned[0].tool).toBe(TOOL);
-    expect(learned[0].minAffected).toBe(1243);
+    expect(learned[0].minAffected).toBe(14);
   });
 
   test("a suggestion is NOT enforced until a human confirms it", async () => {
@@ -103,11 +103,11 @@ describe("trust ledger — learning from human decisions", () => {
     const proposalId = (await t.mutation(api.proposals.propose, {
       runId,
       tool: TOOL,
-      args: { count: 1243 },
-      summary: "Delete 1,243 customers",
+      args: { invoiceCount: 14 },
+      summary: "Pay 14 overdue invoices",
       riskLevel: "high",
       estimatedSpendUsd: 0,
-      affectedCount: 1243,
+      affectedCount: 14,
       simulated: true,
     })) as Id<"proposals">;
 
@@ -122,8 +122,8 @@ describe("trust ledger — learning from human decisions", () => {
 
   test("a rule only applies at or above the threshold it learned", async () => {
     const t = convexTest(schema, modules);
-    await proposeAndReject(t, SANDBOX, 1243);
-    await proposeAndReject(t, SANDBOX, 1243);
+    await proposeAndReject(t, SANDBOX, 14);
+    await proposeAndReject(t, SANDBOX, 14);
     const [suggestion] = await rules(t);
     await t.mutation(api.policies.confirm, { policyId: suggestion._id, sandboxId: SANDBOX });
 
@@ -177,11 +177,11 @@ describe("trust ledger — the lesson outlives the run that taught it", () => {
     const proposalId = (await t.mutation(api.proposals.propose, {
       runId,
       tool: TOOL,
-      args: { count: 1243 },
-      summary: "Delete 1,243 customers",
+      args: { invoiceCount: 14 },
+      summary: "Pay 14 overdue invoices",
       riskLevel: "high",
       estimatedSpendUsd: 0,
-      affectedCount: 1243,
+      affectedCount: 14,
       simulated: true,
     })) as Id<"proposals">;
     await t.mutation(api.proposals.demoDecide, { proposalId, decision: "approve" });

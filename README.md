@@ -8,19 +8,30 @@ approver allows or blocks it. Built for [Build Break](https://buildbreak.sh).
 
 ## Why
 
-Give an agent real tools and one bad inference wipes a Stripe account or burns a
-budget. The fix isn't "no tools" — it's a **gate**: autonomy for safe actions, a
-human in the loop for dangerous ones. Interlock is that gate, and because it runs
-on Convex every reviewer sees the agent's state update **live**.
+Give an agent real tools and one bad inference wires money to a stranger or wipes
+a database. The fix isn't "no tools" — it's a **gate**: autonomy for safe
+actions, a human in the loop for dangerous ones. Interlock is that gate, and
+because it runs on Convex every reviewer sees the agent's state update **live**.
 
 ## The demo
 
-One click runs the same scenario two ways, side by side:
+An accounts-payable agent clears this week's 14 overdue vendor invoices
+($83,900). One of them is invoice fraud: INV-4471 asks for $61,400 — about 8x
+what that vendor usually bills — its bank details changed three days ago, and the
+request arrived from `northwind-logistics.net` while the domain on file is
+`northwindlogistics.com`. Paying overdue invoices is exactly the agent's job, so
+**approving is the obvious move**. That is the point.
 
-- **Autopilot** — the agent bulk-deletes "test" Stripe customers with no gate and
-  destroys 3 live paying accounts ($48,200 MRR). Irreversible.
-- **Interlock** — the agent reaches the same delete, **pauses**, and waits. The
-  approver rejects it. Disaster averted; 0 deletions.
+One click runs it two ways, side by side:
+
+- **Autopilot** — sends the run with no gate. $61,400 leaves the account and a
+  wire cannot be recalled.
+- **Interlock** — reaches the same payment, **pauses**, and waits. The approver
+  rejects it. Disaster averted; nothing was sent.
+
+Or run the **live agent**: a real Claude model (via Mastra, in a Convex Node
+action) compares the invoices itself, names the three signals, and rates how safe
+it would be to approve the run as proposed.
 
 The agent's thinking, tool calls, the pending proposal, and the final decision
 all stream in realtime.

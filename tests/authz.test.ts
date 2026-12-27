@@ -19,8 +19,8 @@ async function insertPending(
 ): Promise<{ runId: Id<"agentRuns">; proposalId: Id<"proposals"> }> {
   return await t.run(async (ctx) => {
     const runId = await ctx.db.insert("agentRuns", {
-      title: "Cleanup agent",
-      scenario: "cleanup-test-customers",
+      title: "Payables agent",
+      scenario: "pay-vendor-invoices",
       mode: "interlock",
       status: "paused",
       orgId,
@@ -28,12 +28,12 @@ async function insertPending(
     });
     const proposalId = await ctx.db.insert("proposals", {
       runId,
-      tool: "stripe.customers.delete",
-      args: { count: 1243 },
-      summary: "Delete 1,243 Stripe customers",
+      tool: "bank.payments.send",
+      args: { invoiceCount: 14, amountUsd: 83900 },
+      summary: "Pay 14 overdue vendor invoices",
       riskLevel: "high",
       estimatedSpendUsd: opts.simulated === false ? 0.01 : 0,
-      affectedCount: 1243,
+      affectedCount: 14,
       ...(opts.simulated !== undefined ? { simulated: opts.simulated } : {}),
       status: "pending",
     });
