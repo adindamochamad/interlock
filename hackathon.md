@@ -4,7 +4,7 @@
 - **Event:** Build Break
 - **What it does:** Realtime control plane that pauses an autonomous AI agent before a risky tool call (deleting production, spending real money) until a human approves it — and then **learns from those decisions**: two consistent rejections and Interlock proposes a standing rule, which a human confirms once so the agent is stopped up front and nobody is interrupted again. Autonomy is earned and revocable, not hard-coded.
 - **Live app:** https://adindamochamad.github.io/interlock/
-- **Demo video:** `demo/video/interlock-demo.mp4` (87s, 1080p, burnt-in subtitles; transcript at `demo/video/interlock-demo.srt`) — opens with an animated diagram of how the system works, then shows it running: every app shot is real footage captured from the deployed URL, including the live Claude run and the ledger learning a rule
+- **Demo video:** `demo/video/interlock-demo.mp4` (87s, 1080p, burnt-in subtitles; transcript at `demo/video/interlock-demo.srt`) — opens with an animated diagram of how the system works, then shows it running: every app shot is real footage captured from the deployed URL, including the live Claude run and the ledger learning a rule. **Being re-recorded:** this cut predates the invoice-fraud scenario below and still shows the earlier bulk-delete one, so the live app is the source of truth until it is replaced
 - **Repo:** https://github.com/adindamochamad/interlock
 - **Frontend:** GitHub Pages (gh-pages branch), Vite + React 19
 - **Convex deployment:** https://mild-horse-666.convex.cloud

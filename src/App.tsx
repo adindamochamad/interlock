@@ -157,7 +157,10 @@ function Approval({
           <span>spend <b>${proposal.estimatedSpendUsd.toFixed(2)}</b> <i>/ $0.05 cap</i></span>
         ) : (
           <>
-            <span>affects <b>{proposal.affectedCount.toLocaleString()}</b> records</span>
+            {proposal.estimatedSpendUsd > 0 && (
+              <span>at stake <b>${proposal.estimatedSpendUsd.toLocaleString()}</b></span>
+            )}
+            <span>affects <b>{proposal.affectedCount.toLocaleString()}</b> {proposal.affectedCount === 1 ? "item" : "items"}</span>
             <span>reversible <b className="no">NO</b></span>
           </>
         )}
