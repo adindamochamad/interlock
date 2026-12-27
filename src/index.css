@@ -175,6 +175,18 @@ body {
 .panel-danger .node-txt i { font-size: 9px; }
 .panel-danger .link { width: 13px; }
 
+/* On a phone the track still scrolls, but the two nodes that carry the whole
+   point ("Hold", and how the run ended) sit 320px off-screen behind a sideways
+   swipe with no affordance — measured, not guessed. Wrap into a 2x2 grid
+   instead: reading order keeps the sequence, and nothing needs discovering.
+   The connector bars are dropped there, since a wrapped row leaves them
+   dangling into empty space. */
+@media (max-width: 720px) {
+  .flow-track { flex-wrap: wrap; overflow-x: visible; row-gap: 8px; column-gap: 8px; }
+  .flow-track .link { display: none; }
+  .flow-track .node { flex: 1 1 calc(50% - 8px); min-width: calc(50% - 8px); }
+}
+
 .flow-legend { display: flex; gap: 16px; margin-top: 10px; padding: 0 2px; font: 500 10px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .flow-legend span { display: flex; align-items: center; gap: 6px; }
 .dot { width: 7px; height: 7px; border-radius: 50%; }

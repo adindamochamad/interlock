@@ -1,0 +1,121 @@
+# Interlock — submission
+
+Copy-paste source for the Build Break form. Nothing here is submitted
+automatically; the links below are all live and were checked before writing.
+
+---
+
+## Name
+
+**Interlock — autonomy you can take back**
+
+## One-liner (≤ 120 chars)
+
+> Realtime control plane that stops an AI agent before an irreversible action, then learns when it no longer needs to ask.
+
+## Short description (≈ 60 words)
+
+Interlock sits between an autonomous AI agent and the actions it cannot undo.
+A real Claude agent proposes a payment; Interlock pauses it, shows a human what
+is at stake, and records **both branches** of their decision — including what the
+interruption itself cost in seconds. Reject the same action twice and Interlock
+drafts a standing rule, so the agent stops asking.
+
+## Full description
+
+Give an AI agent a payment button and sooner or later it pays the wrong invoice.
+The answer is not "no tools" — it is a **gate**: autonomy for safe actions, a
+human for dangerous ones. Interlock is that gate, and because it runs on Convex
+every reviewer watches the agent's state change live.
+
+**The demo is a trap you would actually approve.** An accounts-payable agent
+clears this week's 14 overdue invoices ($83,900). Paying overdue invoices is
+literally its job. One invoice is fraud: INV-4471 wants $61,400 — about 8x what
+that vendor usually bills — its bank details changed three days ago, and the
+request arrived from `northwind-logistics.net` while the domain on file is
+`northwindlogistics.com`. Every invoice carries the same fields, so the fraud is
+a comparison someone has to make, not a flag sitting in the data.
+
+Three things happen that most human-in-the-loop demos skip:
+
+1. **A real model does the reasoning.** Click "Run LIVE agent" and a Mastra
+   `Agent` running Anthropic Claude reads the invoices inside a Convex Node
+   action, names the three signals itself, rates how safe approving would be
+   (0.03 on the recorded run), and routes the payment to a human. The
+   destructive tool never executes — it creates a proposal.
+2. **Replay shows the branch you closed off.** Rejecting proves nothing on its
+   own; the human never learns whether the interruption was worth it. So every
+   decision stores both outcomes side by side — the money, the recovery path,
+   and the real measured seconds the gate cost. Pricing the gate honestly is the
+   part that keeps people from rubber-stamping it.
+3. **The gate learns.** Two consistent rejections and Interlock drafts a
+   standing rule. Confirm it once and the next identical request is blocked up
+   front with **nobody asked** — "Waiting for you: 00" while the money stays put.
+   Always revocable: autonomy is earned, not hard-coded.
+
+No account is needed to see any of it. A visitor can run the agent and reject
+the payment as a guest; spending real money still requires a verified WorkOS
+approver, and every org only ever sees its own runs — both enforced in Convex,
+not in the UI.
+
+## Links
+
+| | |
+|---|---|
+| Live app | https://adindamochamad.github.io/interlock/ |
+| Repo | https://github.com/adindamochamad/interlock |
+| Build log | https://github.com/adindamochamad/interlock/blob/main/hackathon.md |
+| Demo video (96s) | https://github.com/adindamochamad/interlock/blob/main/demo/video/interlock-demo.mp4 |
+| Transcript | https://github.com/adindamochamad/interlock/blob/main/demo/video/interlock-demo.srt |
+
+## Partner stack — what each one actually does
+
+Four partners, each load-bearing. Remove any one and a feature stops working.
+
+- **Convex** — the whole backend: schema, queries, mutations, actions, the
+  scheduler that paces the agent, and the realtime subscriptions that make two
+  browsers agree instantly. The agent's transcript lives in Convex, which is
+  what lets a run pause for a human and resume later.
+- **WorkOS AuthKit** — real auth. Access tokens are validated **server-side** by
+  Convex (`convex/auth.config.ts`, customJwt); org and role come from the token,
+  so a client cannot grant itself approval rights. Releasing real spend requires
+  an `approver`/`admin` inside a real organization.
+- **Treg** — governed external execution. The agent requests a real third-party
+  call through the Treg Convex component; Interlock holds it, and on release it
+  runs under a **$0.05** ceiling with the receipt logged.
+- **Mastra + Anthropic Claude** — the live agent (`claude-sonnet-5-6`) with real
+  tools via `createTool`, running in a Convex Node action. Claude decides to ask.
+
+## How to test it in 60 seconds (for judges, no signup)
+
+1. Open the live URL. Click **"Run LIVE agent (Claude)"** and wait ~20s.
+2. Read what the agent wrote — it names the fraudulent invoice and why.
+3. Click **"Reject — stop the agent"**. The run aborts; $83,900 never moves.
+4. Scroll to **Replay** to see what approving would have done, and what the
+   decision cost in seconds.
+5. Click **"+ Run scenario"** and reject once more. Interlock drafts a rule in
+   the **Trust ledger**; click **"Make it a rule"**, then run again — this time
+   it is blocked with no human asked.
+
+Prefer not to spend an LLM call? **"+ Run scenario"** runs the same thing
+deterministically, side by side with an unguarded agent that wires the money.
+
+## Technical notes
+
+- 33 automated tests (`npm test`, convex-test) covering authorization, the
+  trust ledger, and Replay — including that one visitor's data never reaches
+  another's browser. CI runs lint + tests + build on every push.
+- Per-visitor sandboxes: two judges opening the URL at once never collide, and
+  one visitor's Reset cannot wipe a run another is watching.
+- The public live-agent button is rate-limited server-side before any paid call,
+  so a shared API key cannot be drained by whoever clicks fastest.
+
+## Honest limitations
+
+- The invoice dataset is fixture data inside the Convex action — the fraud
+  signals are real-world ones, but no bank is connected.
+- Approvals execute in simulated mode unless a signed-in WorkOS approver
+  releases the metered Treg call, which is the only path that spends money.
+- The narration is text-to-speech, not a human recording.
+- The Convex deployment backing the live URL is a **dev** deployment, which is
+  why Convex prefixes the browser tab title with an emoji.
