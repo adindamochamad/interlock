@@ -4,7 +4,7 @@
 - **Event:** Build Break
 - **What it does:** Realtime control plane that pauses an autonomous AI agent before a risky tool call (wiring money, deleting production) until a human approves it — then **shows what the other choice would have cost** (Replay stores both branches of every decision, including what the interruption itself cost in human seconds) and **learns from the decision**: two consistent rejections and Interlock proposes a standing rule, which a human confirms once so the agent is stopped up front and nobody is interrupted again. Autonomy is earned and revocable, not hard-coded.
 - **Live app:** https://adindamochamad.github.io/interlock/
-- **Demo video:** `demo/video/interlock-demo.mp4` (87s, 1080p, burnt-in subtitles; transcript at `demo/video/interlock-demo.srt`) — opens with an animated diagram of how the system works, then shows it running: every app shot is real footage captured from the deployed URL, including the live Claude run and the ledger learning a rule. **Being re-recorded:** this cut predates the invoice-fraud scenario below and still shows the earlier bulk-delete one, so the live app is the source of truth until it is replaced
+- **Demo video:** `demo/video/interlock-demo.mp4` (96s, 1080p, burnt-in subtitles; transcript at `demo/video/interlock-demo.srt`) — opens with an animated diagram of how the system works, then shows it running: every app shot is real footage captured from the deployed URL, including the live Claude run that caught the invoice fraud, the Replay diff, and the ledger learning a rule that then blocks the next run with nobody asked
 - **Repo:** https://github.com/adindamochamad/interlock
 - **Frontend:** GitHub Pages (gh-pages branch), Vite + React 19
 - **Convex deployment:** https://mild-horse-666.convex.cloud
@@ -15,7 +15,7 @@
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
 - **AI models:** Anthropic Claude (`claude-sonnet-5-6`) via Mastra — a real LLM agent decides when to request human approval; no scripted decisions on the LIVE path
 - **Started:** 2026-12-23T13:03:00Z
-- **Last updated:** 2026-12-27T15:30:00Z
+- **Last updated:** 2026-12-27T16:05:00Z
 
 ## Partner evidence
 
@@ -27,6 +27,17 @@
 - **Mastra:** a real Mastra `Agent` runs **Anthropic Claude** (`claude-sonnet-5-6`) inside a Convex Node action (`convex/agent.ts`). The agent is given real tools (`scan_invoices`, `pay_invoices`) via `createTool`; **Claude itself decides** to call the irreversible one, and that tool does not execute — it calls `proposals.propose`, which pauses the run for human approval. The agent's real reasoning streams to the Convex activity feed; on a human decision, a scheduled second Claude call writes the plain-language outcome summary (`convex/agent.ts`, `convex/agentDb.ts`, `convex/proposals.ts`, `src/App.tsx`). Verified live on the deployed URL: clicking "Run LIVE agent" made Claude read the 14 overdue invoices, work out on its own that INV-4471 is invoice fraud — naming all three signals (bank details changed 3 days ago, request sent from `northwind-logistics.net` against `northwindlogistics.com` on file, amount ~8x that vendor's usual) — rate how safe it would be to approve the run at **0.03**, and route the payment to a human, who rejected it. Its closing summary then recommended verifying the vendor on a phone number already on file, which is the real-world control for this attack. No hardcoded decisions on the LIVE path.
 
 ## Log
+
+### 2026-12-27 - re-cut the demo, and let the screen correct the script
+The previous cut advertised a product that no longer existed — the old bulk-delete scenario, and no Replay. Re-shot from the deployed URL: the live Claude run (it caught INV-4471 on its own again, rated the run 3% safe, and the guest rejected it), the Replay diff, two rejections teaching the ledger a rule, confirming it, and then a third run that the rule blocked with **nobody asked** — "Waiting for you: 00" with the money still in the account, in one frame.
+
+The flow diagram and seven narration lines survived unchanged because they describe the system, not the scenario; only five lines plus the new Replay beat were re-recorded. Three things the measurements caught that the eye would have missed:
+
+- **A 6.2-second hole in the narration.** The old edit relied on one line deliberately overrunning its scene to carry the wordless auto-block proof; when I matched that scene to its own voiceover the overrun vanished and left silence. `silencedetect` found it; the scene is now deliberately shorter than its line, with a comment saying why.
+- **The music bed was inaudible.** It measured -52.8 dB on its own — below the -45 dB silence floor, i.e. present in the file and absent to the ear, which is also why `silencedetect` was firing at all. Raised to -37.8 dB: audible under a -20.7 dB mix, still well out of the way of speech.
+- **The narration contradicted the screen.** The Replay line said "six seconds" while the panel printed the real measured decision time — 36.6 s, because I took that long between takes while filming. The number on screen is the honest one, so the line was re-recorded without a figure. A narrated number that races a live readout will lose eventually.
+
+Verified on the finished file: 96.00s, 1080p30, h264+aac, 29.6 MB; 0 black segments; 0 silence gaps over 1s; mean -20.7 dB / max -1.0 dB; all 8 caption bars composited (SSIM 0.985–0.990 against their source assets, control frame 0.459); 26 subtitle cues with no stale nouns. Poster frame is the auto-block proof.
 
 ### 2026-12-27 - Replay: the branch you closed off
 A gate that only ever says "blocked" proves nothing. The human never finds out whether the interruption was worth it, so after a few false alarms they start approving on reflex — the exact failure mode a human-in-the-loop system is supposed to prevent. Replay answers the question the gate leaves open: **what would the other button have done?**
