@@ -180,28 +180,40 @@ export const startRun = action({
 export const continueRun = internalAction({
   args: {
     runId: v.id("agentRuns"),
+    proposalId: v.optional(v.id("proposals")),
     decision: v.union(v.literal("approve"), v.literal("reject")),
     summary: v.string(),
     affectedCount: v.number(),
   },
-  handler: async (ctx, { runId, decision, summary, affectedCount }): Promise<void> => {
+  handler: async (ctx, { runId, proposalId, decision, summary, affectedCount }): Promise<void> => {
     const outcome =
       decision === "reject"
         ? "A human REJECTED the payment. No money left the account."
         : "A human APPROVED the payment. It ran in simulated mode \u2014 no real transfer.";
+    const other =
+      decision === "reject"
+        ? "what approving it would have meant"
+        : "what rejecting it would have meant";
     const summarizer = new Agent({
       id: "summarizer",
       name: "summarizer",
       instructions:
-        "You summarize an outcome for a non-technical operator in ONE short sentence. No preamble, no lists.",
+        "You write for a non-technical operator. Reply with EXACTLY two lines and nothing else:\nSUMMARY: <one short sentence on what happened>\nIFOTHER: <one short sentence on what the opposite decision would have meant>\nNo preamble, no lists, no markdown.",
       model: MODEL,
     });
     let text = outcome;
+    let narrative: string | null = null;
     try {
       const res: any = await summarizer.generate(
-        `The proposed action was: "${summary}" covering ${affectedCount} invoices. ${outcome} Write the one-sentence operator summary.`,
+        `The proposed action was: "${summary}" covering ${affectedCount} invoices. ${outcome} Write SUMMARY, then IFOTHER covering ${other}.`,
       );
-      text = res?.text ?? res?.response?.text ?? outcome;
+      const raw = String(res?.text ?? res?.response?.text ?? "");
+      const sm = raw.match(/SUMMARY:\s*(.+)/i);
+      const io = raw.match(/IFOTHER:\s*(.+)/i);
+      // If the model ignored the format, keep its prose as the summary rather
+      // than dropping it, and leave the counterfactual to the derived rows.
+      text = sm?.[1]?.trim() || raw.trim() || outcome;
+      narrative = io?.[1]?.trim() || null;
     } catch {
       /* fall back to the deterministic outcome string */
     }
@@ -210,5 +222,8 @@ export const continueRun = internalAction({
       kind: "thought",
       text: `\u{1f9e0} ${String(text).slice(0, 300)}`,
     });
+    if (proposalId && narrative) {
+      await ctx.runMutation(internal.replay.attachNarrative, { proposalId, narrative });
+    }
   },
 });

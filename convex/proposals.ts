@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { Claims } from "./authz";
 import { DEMO_ORG, actorOrgOf, isSandbox } from "./authz";
 import { learnFromDecisions, policyFor, recordSignal } from "./policies";
+import { recordCounterfactual } from "./replay";
 
 // Re-exported so existing callers (agentRuns, demo, treg) keep their imports.
 export { DEMO_ORG, actorOrgOf, isSandbox };
@@ -164,6 +165,15 @@ async function applyDecision(
   // next identical request never has to interrupt anyone.
   const decidedRun = await ctx.db.get(proposal.runId);
   if (decidedRun) {
+    // REPLAY — capture the branch they closed off, while we still hold both.
+    await recordCounterfactual(
+      ctx,
+      proposal,
+      proposalId,
+      proposal.runId,
+      decidedRun.orgId,
+      decision,
+    );
     await recordSignal(
       ctx,
       decidedRun.orgId,
@@ -188,6 +198,7 @@ async function applyDecision(
   if (run?.mode === "agent-live") {
     await ctx.scheduler.runAfter(0, internal.agent.continueRun, {
       runId: proposal.runId,
+      proposalId,
       decision,
       summary: proposal.summary,
       affectedCount: proposal.affectedCount,

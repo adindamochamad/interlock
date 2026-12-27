@@ -16,6 +16,7 @@ import type * as demo from "../demo.js";
 import type * as events from "../events.js";
 import type * as policies from "../policies.js";
 import type * as proposals from "../proposals.js";
+import type * as replay from "../replay.js";
 import type * as treg from "../treg.js";
 
 import type {
@@ -33,6 +34,7 @@ declare const fullApi: ApiFromModules<{
   events: typeof events;
   policies: typeof policies;
   proposals: typeof proposals;
+  replay: typeof replay;
   treg: typeof treg;
 }>;
 

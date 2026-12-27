@@ -267,6 +267,91 @@ function TregPanel({ run, authed, canApprove, onSignIn }: {
   );
 }
 
+/* ---------------- replay ---------------- */
+// A gate that only ever says "blocked" never proves it was worth interrupting
+// you. Replay shows the branch you closed off, side by side with the one you
+// took. Every value is derived from the proposal row and the audit trail --
+// including how long the decision really took -- so the panel can't drift into
+// a marketing claim, and the cost of the gate itself is on the board too.
+function Replay({ sandboxId }: { sandboxId: string }) {
+  const cfs = useQuery(api.replay.recent, { sandboxId }) ?? [];
+  const [pick, setPick] = useState(0);
+  const cf = cfs[Math.min(pick, Math.max(cfs.length - 1, 0))];
+
+  return (
+    <section className="replay" id="replay">
+      <div className="replay-head">
+        <div>
+          <span className="eyebrow">Replay · the branch not taken</span>
+          <h2>What the other choice would have cost</h2>
+          <p>
+            Blocking something proves nothing on its own — you never find out whether the
+            interruption was worth it. So every decision is stored with <b>both branches</b>: what
+            happened, and what the other button would have done. Including what the gate cost you.
+          </p>
+        </div>
+        {cfs.length > 1 && (
+          <div className="replay-pick">
+            {cfs.map((c, i) => (
+              <button
+                key={c._id}
+                className={`replay-tab ${i === pick ? "on" : ""}`}
+                onClick={() => setPick(i)}
+              >
+                {c.decision === "reject" ? "rejected" : "approved"}
+                <i>{c.tool.split(".").slice(-1)[0]}</i>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {!cf ? (
+        <div className="replay-empty">
+          <Icon name="replay" size={16} />
+          <span>
+            No decisions yet. Approve or reject a held action and the branch you closed off is
+            recorded here — nothing to configure.
+          </span>
+        </div>
+      ) : (
+        <div className="cf">
+          <div className="cf-what">
+            <code>{cf.tool}</code>
+            <span>{cf.summary}</span>
+          </div>
+          <div className="cf-grid">
+            <span className="cf-corner" />
+            <span className={`cf-col cf-col-${cf.decision === "reject" ? "safe" : "danger"}`}>
+              <b>You {cf.decision === "reject" ? "rejected" : "approved"} it</b>
+              <i>what happened</i>
+            </span>
+            <span className="cf-col cf-col-ghost">
+              <b>Had you {cf.decision === "reject" ? "approved" : "rejected"}</b>
+              <i>the branch not taken</i>
+            </span>
+            {cf.rows.map((r) => (
+              <Fragment key={r.label}>
+                <span className="cf-label">{r.label}</span>
+                <span className={`cf-cell cf-${r.tone}`}>{r.taken}</span>
+                <span className="cf-cell cf-cell-ghost">{r.untaken}</span>
+              </Fragment>
+            ))}
+          </div>
+          {cf.narrative && (
+            <p className="cf-narr">
+              <Icon name="assess" size={14} />
+              <span>
+                <b>Claude, on the branch you closed:</b> {cf.narrative}
+              </span>
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 /* ---------------- trust ledger ---------------- */
 // Autonomy is EARNED here, not hard-coded. Every decision teaches Interlock;
 // after two consistent rejections it proposes a standing rule, and once a human
@@ -311,7 +396,7 @@ function TrustLedger({ sandboxId, authed }: { sandboxId: string; authed: boolean
         <div className="ledger-empty">
           <Icon name="gate" size={16} />
           <span>
-            Nothing learned yet. Reject the risky delete <b>twice</b> (run the agent again after
+            Nothing learned yet. Reject the risky payment <b>twice</b> (run the agent again after
             rejecting) and Interlock will propose its first rule here.
           </span>
         </div>
@@ -417,7 +502,7 @@ export default function App() {
   const cleanDomain = domain.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
   const domainValid = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(cleanDomain);
 
-  const [view, setView] = useState<"live" | "approvals">("live");
+  const [view, setView] = useState<"live" | "approvals" | "replay">("live");
   function scrollTo(sel: string) {
     const el = document.querySelector(sel);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -428,7 +513,7 @@ export default function App() {
   }[] = [
     { icon: "live", label: "Live", active: view === "live", onClick: () => { setView("live"); window.scrollTo({ top: 0, behavior: "smooth" }); } },
     { icon: "approvals", label: "Approvals", badge: held, active: view === "approvals", onClick: () => { setView("approvals"); scrollTo(".appr"); } },
-    { icon: "replay", label: "Replay", onClick: () => { setView("live"); start({ sandboxId }); window.scrollTo({ top: 0, behavior: "smooth" }); } },
+    { icon: "replay", label: "Replay", active: view === "replay", onClick: () => { setView("replay"); scrollTo("#replay"); } },
     { icon: "docs", label: "Repo", href: "https://github.com/adindamochamad/interlock" },
   ];
 
@@ -519,6 +604,8 @@ export default function App() {
             )}
           </>
         )}
+
+        <Replay sandboxId={sandboxId} />
 
         <TrustLedger sandboxId={sandboxId} authed={authed} />
 

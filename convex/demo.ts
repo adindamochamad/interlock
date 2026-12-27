@@ -48,13 +48,30 @@ const STEP_DELAY_MS = 1200;
 
 async function clearAll(ctx: {
   db: {
-    query: (t: "events" | "decisions" | "proposals" | "agentRuns" | "trustSignals" | "policies") => {
+    query: (
+      t:
+        | "events"
+        | "decisions"
+        | "proposals"
+        | "agentRuns"
+        | "trustSignals"
+        | "policies"
+        | "counterfactuals",
+    ) => {
       collect: () => Promise<Array<{ _id: any }>>;
     };
     delete: (id: any) => Promise<void>;
   };
 }) {
-  for (const t of ["events", "decisions", "proposals", "agentRuns", "trustSignals", "policies"] as const) {
+  for (const t of [
+    "events",
+    "decisions",
+    "proposals",
+    "agentRuns",
+    "trustSignals",
+    "policies",
+    "counterfactuals",
+  ] as const) {
     for (const doc of await ctx.db.query(t).collect()) {
       await ctx.db.delete(doc._id);
     }
@@ -144,6 +161,8 @@ export const reset = mutation({
       if (s.orgId === orgId) await ctx.db.delete(s._id);
     for (const p of await ctx.db.query("policies").collect())
       if (p.orgId === orgId) await ctx.db.delete(p._id);
+    for (const c of await ctx.db.query("counterfactuals").collect())
+      if (c.orgId === orgId) await ctx.db.delete(c._id);
     return null;
   },
 });

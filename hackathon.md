@@ -2,7 +2,7 @@
 
 - **Project:** Interlock
 - **Event:** Build Break
-- **What it does:** Realtime control plane that pauses an autonomous AI agent before a risky tool call (deleting production, spending real money) until a human approves it — and then **learns from those decisions**: two consistent rejections and Interlock proposes a standing rule, which a human confirms once so the agent is stopped up front and nobody is interrupted again. Autonomy is earned and revocable, not hard-coded.
+- **What it does:** Realtime control plane that pauses an autonomous AI agent before a risky tool call (wiring money, deleting production) until a human approves it — then **shows what the other choice would have cost** (Replay stores both branches of every decision, including what the interruption itself cost in human seconds) and **learns from the decision**: two consistent rejections and Interlock proposes a standing rule, which a human confirms once so the agent is stopped up front and nobody is interrupted again. Autonomy is earned and revocable, not hard-coded.
 - **Live app:** https://adindamochamad.github.io/interlock/
 - **Demo video:** `demo/video/interlock-demo.mp4` (87s, 1080p, burnt-in subtitles; transcript at `demo/video/interlock-demo.srt`) — opens with an animated diagram of how the system works, then shows it running: every app shot is real footage captured from the deployed URL, including the live Claude run and the ledger learning a rule. **Being re-recorded:** this cut predates the invoice-fraud scenario below and still shows the earlier bulk-delete one, so the live app is the source of truth until it is replaced
 - **Repo:** https://github.com/adindamochamad/interlock
@@ -15,7 +15,7 @@
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
 - **AI models:** Anthropic Claude (`claude-sonnet-5-6`) via Mastra — a real LLM agent decides when to request human approval; no scripted decisions on the LIVE path
 - **Started:** 2026-12-23T13:03:00Z
-- **Last updated:** 2026-12-27T13:30:00Z
+- **Last updated:** 2026-12-27T15:30:00Z
 
 ## Partner evidence
 
@@ -27,6 +27,18 @@
 - **Mastra:** a real Mastra `Agent` runs **Anthropic Claude** (`claude-sonnet-5-6`) inside a Convex Node action (`convex/agent.ts`). The agent is given real tools (`scan_invoices`, `pay_invoices`) via `createTool`; **Claude itself decides** to call the irreversible one, and that tool does not execute — it calls `proposals.propose`, which pauses the run for human approval. The agent's real reasoning streams to the Convex activity feed; on a human decision, a scheduled second Claude call writes the plain-language outcome summary (`convex/agent.ts`, `convex/agentDb.ts`, `convex/proposals.ts`, `src/App.tsx`). Verified live on the deployed URL: clicking "Run LIVE agent" made Claude read the 14 overdue invoices, work out on its own that INV-4471 is invoice fraud — naming all three signals (bank details changed 3 days ago, request sent from `northwind-logistics.net` against `northwindlogistics.com` on file, amount ~8x that vendor's usual) — rate how safe it would be to approve the run at **0.03**, and route the payment to a human, who rejected it. Its closing summary then recommended verifying the vendor on a phone number already on file, which is the real-world control for this attack. No hardcoded decisions on the LIVE path.
 
 ## Log
+
+### 2026-12-27 - Replay: the branch you closed off
+A gate that only ever says "blocked" proves nothing. The human never finds out whether the interruption was worth it, so after a few false alarms they start approving on reflex — the exact failure mode a human-in-the-loop system is supposed to prevent. Replay answers the question the gate leaves open: **what would the other button have done?**
+
+Every decision is now stored with both branches (`convex/replay.ts`, `counterfactuals` table). Two design choices make it honest rather than decorative:
+
+- **It is captured at decision time, not generated on demand.** A counterfactual is a property of the decision, and the proposal is still in hand when the human clicks — so there is nothing to reconstruct later and nothing to get wrong.
+- **Every value is derived.** The money, the affected count, the recovery path (keyed off the tool id, so a new tool gets an honest answer instead of inheriting someone else's story) and — the part I wanted most — **how long the human actually took**, measured from the proposal row. That last one prices the gate itself: "6.6s — one decision" against "$83,900". Most human-in-the-loop demos only show the upside; this one puts the cost of the interruption on the board next to what it bought.
+
+On a live Claude run the agent also writes one sentence about the branch you closed. Verified on the deployment: after rejecting, it wrote *"Approving would have paid all 14, including $61,400 to Northwind Logistics that looks like fraud and 9 invoices ($10,480) never checked for it"* — catching something the scenario did not hand it, since the scan sample only contains 5 of the 14. The deterministic rows stand alone when that call fails or when a guest runs the scripted path.
+
+Replay is also what the `Replay` nav button does now; it used to just re-run the scenario, which was a button pretending to be a feature. 10 new tests cover the row builder, the duration formatting, and that one visitor's replay never reaches another's browser (33/33 total).
 
 ### 2026-12-27 - a trap you would actually approve
 "An agent deletes the production database" is the trope every human-in-the-loop demo uses, and its weakness is that the right answer is obvious: nobody watching would approve it, so the gate never has to earn anything. Replaced with a scenario where **approving is the reasonable move**: an accounts-payable agent clears this week's 14 overdue vendor invoices ($83,900). Paying overdue invoices is precisely its job. One invoice is fraud — INV-4471 wants $61,400, its bank details changed three days ago, the request came from `northwind-logistics.net` while the domain on file is `northwindlogistics.com`, and the amount is ~8x what that vendor usually bills. Every invoice in the dataset carries the same fields, so the signal is a comparison the agent has to make rather than a flag sitting in the shape of the data (`convex/agent.ts`, `convex/demo.ts`).

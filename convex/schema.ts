@@ -87,6 +87,34 @@ export default defineSchema({
     actorId: v.string(),
   }).index("by_org_tool", ["orgId", "tool"]),
 
+  // THE BRANCH NOT TAKEN. Captured at decision time, because a counterfactual
+  // is a property of the decision: what the human chose, and what the other
+  // choice would have cost. Every number here is derived from the proposal and
+  // the audit trail (including how long the human actually took to decide), so
+  // it cannot drift into a marketing claim. Replay reads these.
+  counterfactuals: defineTable({
+    proposalId: v.id("proposals"),
+    runId: v.id("agentRuns"),
+    orgId: v.string(),
+    tool: v.string(),
+    decision: v.union(v.literal("approve"), v.literal("reject")),
+    summary: v.string(),
+    heldMs: v.number(), // how long the action waited on a human
+    rows: v.array(
+      v.object({
+        label: v.string(),
+        taken: v.string(), // what actually happened
+        untaken: v.string(), // what the other branch would have done
+        tone: v.union(v.literal("safe"), v.literal("danger"), v.literal("neutral")),
+      }),
+    ),
+    // One plain-language sentence from Claude on an agent-live run (optional:
+    // the deterministic rows above always stand on their own).
+    narrative: v.optional(v.string()),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_proposal", ["proposalId"]),
+
   // Immutable audit trail of every human decision.
   decisions: defineTable({
     proposalId: v.id("proposals"),

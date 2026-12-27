@@ -255,6 +255,68 @@ body {
 .gov-field .inp { width: 100%; }
 .field-err { font: 500 11px/1.3 var(--sans); color: var(--red); }
 
+/* ---- replay: the branch not taken ---- */
+.replay { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+.replay-head { display: flex; gap: 20px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+.replay-head h2 { margin: 3px 0 7px; font: 700 18px/1.25 var(--sans); color: var(--ink); letter-spacing: -0.01em; }
+.replay-head p { margin: 0; max-width: 640px; font: 400 13.5px/1.6 var(--sans); color: var(--ink-2); }
+.replay-head b { color: var(--ink); font-weight: 700; }
+.replay-pick { display: flex; gap: 6px; flex-wrap: wrap; }
+.replay-tab {
+  display: flex; flex-direction: column; gap: 1px; align-items: flex-start;
+  padding: 6px 10px; border: 1px solid var(--line-2); border-radius: 9px;
+  background: var(--surface-2); cursor: pointer;
+  font: 600 11px/1.2 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted);
+}
+.replay-tab i { font: 500 10.5px/1.2 var(--mono); letter-spacing: 0; text-transform: none; color: var(--faint); }
+.replay-tab.on { background: var(--card); border-color: var(--ink); color: var(--ink); box-shadow: var(--shadow); }
+.replay-empty { display: flex; gap: 9px; align-items: flex-start; padding: 13px 15px; border: 1px dashed var(--line-2); border-radius: 11px; background: var(--surface-2); font: 400 13px/1.55 var(--sans); color: var(--ink-2); }
+
+.cf { display: flex; flex-direction: column; gap: 12px; }
+.cf-what { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding-bottom: 11px; border-bottom: 1px solid var(--line); }
+.cf-what code { font: 600 11.5px/1 var(--mono); color: var(--coral-ink); background: var(--coral-soft); border-radius: 6px; padding: 4px 8px; }
+/* The agent's full reason already lives in the approval card and the feed;
+   here it is a caption, so clamp it instead of letting it push the diff down. */
+.cf-what span {
+  font: 400 13px/1.5 var(--sans); color: var(--ink-2); flex: 1 1 320px; min-width: 0;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.cf-grid { display: grid; grid-template-columns: minmax(130px, 0.8fr) 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.cf-corner { background: var(--surface-2); }
+.cf-col { background: var(--surface-2); padding: 10px 13px; display: flex; flex-direction: column; gap: 2px; }
+.cf-col b { font: 700 12.5px/1.3 var(--sans); color: var(--ink); }
+.cf-col i { font: 500 10.5px/1.3 var(--sans); letter-spacing: 0.07em; text-transform: uppercase; font-style: normal; color: var(--muted); }
+.cf-col-safe { box-shadow: inset 3px 0 0 var(--green); }
+.cf-col-danger { box-shadow: inset 3px 0 0 var(--red); }
+/* The road not taken: hatched like a voided ledger entry, never a live row. */
+.cf-col-ghost {
+  color: var(--muted);
+  background:
+    repeating-linear-gradient(135deg, rgba(167, 159, 143, 0.14) 0 2px, transparent 2px 7px),
+    var(--surface-2);
+}
+.cf-col-ghost b { color: var(--ink-2); }
+.cf-label { background: var(--surface); padding: 11px 13px; font: 500 12px/1.4 var(--sans); color: var(--muted); display: flex; align-items: center; }
+.cf-cell { background: var(--card); padding: 11px 13px; font: 500 12.5px/1.45 var(--mono); color: var(--ink); display: flex; align-items: center; }
+.cf-cell.cf-safe { color: var(--green-ink); }
+.cf-cell.cf-danger { color: var(--coral-ink); }
+.cf-cell.cf-neutral { color: var(--ink-2); }
+.cf-cell-ghost {
+  color: var(--faint);
+  background:
+    repeating-linear-gradient(135deg, rgba(167, 159, 143, 0.1) 0 2px, transparent 2px 7px),
+    var(--card);
+}
+.cf-narr { display: flex; gap: 9px; align-items: flex-start; margin: 0; padding: 12px 14px; border: 1px solid var(--line-2); border-left: 3px solid var(--coral); border-radius: 11px; background: var(--surface-2); font: 400 13px/1.55 var(--sans); color: var(--ink-2); }
+.cf-narr b { color: var(--ink); font-weight: 700; }
+.cf-narr svg { flex: none; margin-top: 2px; color: var(--coral-ink); }
+
+@media (max-width: 760px) {
+  .cf-grid { grid-template-columns: 1fr 1fr; }
+  .cf-corner { display: none; }
+  .cf-label { grid-column: 1 / -1; background: var(--surface-2); font-weight: 700; color: var(--ink); }
+}
+
 /* ---- trust ledger ---- */
 .ledger { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
 .ledger-head { display: flex; gap: 20px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
