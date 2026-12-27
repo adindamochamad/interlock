@@ -4,7 +4,7 @@
 - **Event:** Build Break
 - **What it does:** Realtime control plane that pauses an autonomous AI agent before a risky tool call (deleting production, spending real money) until a human approves it — and then **learns from those decisions**: two consistent rejections and Interlock proposes a standing rule, which a human confirms once so the agent is stopped up front and nobody is interrupted again. Autonomy is earned and revocable, not hard-coded.
 - **Live app:** https://adindamochamad.github.io/interlock/
-- **Demo video:** `demo/video/interlock-demo.mp4` (87s, 1080p) — opens with an animated diagram of how the system works, then shows it running: every app shot is real footage captured from the deployed URL, including the live Claude run and the ledger learning a rule
+- **Demo video:** `demo/video/interlock-demo.mp4` (87s, 1080p, burnt-in subtitles; transcript at `demo/video/interlock-demo.srt`) — opens with an animated diagram of how the system works, then shows it running: every app shot is real footage captured from the deployed URL, including the live Claude run and the ledger learning a rule
 - **Repo:** https://github.com/adindamochamad/interlock
 - **Frontend:** GitHub Pages (gh-pages branch), Vite + React 19
 - **Convex deployment:** https://mild-horse-666.convex.cloud
@@ -15,7 +15,7 @@
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
 - **AI models:** Anthropic Claude (`claude-sonnet-5-6`) via Mastra — a real LLM agent decides when to request human approval; no scripted decisions on the LIVE path
 - **Started:** 2026-12-23T13:03:00Z
-- **Last updated:** 2026-12-27T13:20:00Z
+- **Last updated:** 2026-12-27T13:30:00Z
 
 ## Partner evidence
 
@@ -30,6 +30,8 @@
 
 ### 2026-12-27 - the demo video: explain the system, then show it, and crop nothing
 Two problems with the first recut, both found by watching it rather than trusting the build. (1) **It opened on screenshots.** A judge who has never seen the product was handed UI with no model of what it does, so the first 20 seconds were spent guessing. The video now opens with an animated flow diagram built in the app's own type and palette — agent → gate → human → approved/rejected, with every decision feeding the trust ledger and the ledger enforcing back onto the gate — revealed one element at a time over 24s of plain narration, BEFORE any screenshot appears. (2) **The zoom was cropping the product.** A push-in on a full-bleed 1920x1080 screenshot cuts 87-103px off each side at the amplitudes used, measured at SSIM 0.906 against the source on a right-edge strip: real controls were being sliced away. Holds now pad the frame outwards to a 2134x1200 canvas and ease OUT from zoom 2134/1920, so frame one is the recorded frame at native 1:1 (seamless join, full sharpness) and every later frame reveals more canvas instead of less — verified at SSIM 0.944 against a native reference, 0.962 on the right-edge strip, with the geometry proving the full 1920x1080 stays visible end to end. The diagram itself never moves or scales (SSIM 0.995-0.998 against its source renders).
+
+**Cursor moves and subtitles.** The camera now leans in on the cursor at the moments it actually acts — launching the live agent, rejecting the deletion, confirming the learned rule — using a raised-cosine push that is exactly zero at both ends of the scene, so magnification happens only around the click and the scene still opens and closes on the untouched full frame (verified: SSIM 0.88 against the native source at the scene end vs 0.71 mid-push, and the auto-block scene is deliberately left unzoomed so its "Waiting for you 00" counter is never cropped). The narration is also burnt in as subtitles, 23 cues cut from the same measured voiceover timings the edit uses so they cannot drift, in the app's own Hanken Grotesk, in a band below the caption bars; `demo/video/interlock-demo.srt` ships alongside as a transcript. Worth recording: ffmpeg's `subtitles` filter converts SRT into a 384x288 script space, so a FontSize and MarginV written as video pixels come out ~5x oversized and the text box swallows the frame — the fix is to emit ASS directly with PlayRes pinned to 1920x1080.
 
 The rest of the cut is unchanged and still recorded against the deployed URL: a scripted browser drove the live app with an injected cursor while frames were captured over CDP at ~15fps, so every beat is the real thing — the live Claude run finding three paying customers among 1,243 "test" accounts and rating its own confidence at 5%, the rejection, the ledger drafting a rule after a second rejection, the human confirming it, and the same action then being auto-blocked with "Waiting for you" still at 00. Holds between recorded beats are an eased (smoothstep) zoom on that beat's own last frame, pre-scaled 3x with lanczos so `zoompan` crops land on sub-pixels; measured over the long holds this gives 0 stalled frames. Title cards and caption bars are rendered in-browser with the app's own webfont and palette, then composited with ffmpeg — verified at SSIM 0.98 against their source assets (a no-caption control scores 0.50, so the check actually discriminates). Narration is deliberately plain-spoken, and the music bed is synthesised from stacked sines here rather than taken from anyone's library. 87s, 1080p30, mean -20.5 dB with headroom.
 
