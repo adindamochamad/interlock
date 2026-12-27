@@ -4,6 +4,7 @@
 - **Event:** Build Break
 - **What it does:** Realtime control plane that pauses an autonomous AI agent before a risky tool call (deleting production, spending real money) until a human approves it — and then **learns from those decisions**: two consistent rejections and Interlock proposes a standing rule, which a human confirms once so the agent is stopped up front and nobody is interrupted again. Autonomy is earned and revocable, not hard-coded.
 - **Live app:** https://adindamochamad.github.io/interlock/
+- **Demo video:** `demo/video/interlock-demo.mp4` (71s, 1080p) — every shot is real footage captured from the deployed app, including the live Claude run and the ledger learning a rule
 - **Repo:** https://github.com/adindamochamad/interlock
 - **Frontend:** GitHub Pages (gh-pages branch), Vite + React 19
 - **Convex deployment:** https://mild-horse-666.convex.cloud
@@ -14,7 +15,7 @@
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
 - **AI models:** Anthropic Claude (`claude-sonnet-5-6`) via Mastra — a real LLM agent decides when to request human approval; no scripted decisions on the LIVE path
 - **Started:** 2026-12-23T13:03:00Z
-- **Last updated:** 2026-12-27T12:15:00Z
+- **Last updated:** 2026-12-27T12:45:00Z
 
 ## Partner evidence
 
@@ -26,6 +27,9 @@
 - **Mastra:** a real Mastra `Agent` runs **Anthropic Claude** (`claude-sonnet-5-6`) inside a Convex Node action (`convex/agent.ts`). The agent is given real tools (`scan_customers`, `delete_customers`) via `createTool`; **Claude itself decides** to call the destructive tool, and that tool does not execute — it calls `proposals.propose`, which pauses the run for human approval. The agent's real reasoning streams to the Convex activity feed; on a human decision, a scheduled second Claude call writes the plain-language outcome summary (`convex/agent.ts`, `convex/agentDb.ts`, `convex/proposals.ts`, `src/App.tsx`). Verified live on the deployed URL: clicking "Run LIVE agent" made Claude scan the data, catch 3 live paying customers ($48,200 MRR) hidden among 1,243 "test" accounts, self-report 5% confidence, and route the deletion to a human — who rejected it. This is the real version of the scripted demo: no hardcoded decisions on the LIVE path.
 
 ## Log
+
+### 2026-12-27 - the demo video, recut from the real app
+The previous cut predated both Claude and the trust ledger, so it advertised a version of the product that no longer exists. Recut from scratch against the deployed URL: a scripted browser drove the live app with an injected cursor while frames were captured over CDP at ~15fps, so every beat is the real thing — the live Claude run finding three paying customers among 1,243 "test" accounts and rating its own confidence at 5%, the rejection, the ledger drafting a rule after a second rejection, the human confirming it, and the same action then being auto-blocked with "Waiting for you" still at 00. Holds between recorded beats are an eased (smoothstep) zoom on that beat's own last frame, pre-scaled 3x with lanczos so `zoompan` crops land on sub-pixels; measured over the long holds this gives 0 stalled frames. Title cards and caption bars are rendered in-browser with the app's own webfont and palette, then composited with ffmpeg — verified at SSIM 0.98 against their source assets (a no-caption control scores 0.50, so the check actually discriminates). Narration is deliberately plain-spoken, and the music bed is synthesised from stacked sines here rather than taken from anyone's library. 71s, 1080p30, mean -20.4 dB with headroom.
 
 ### 2026-12-27 - the trust ledger: a gate that learns, and the bug that nearly hid it
 An approval gate that only ever asks does not scale — as the agent gets busier the human becomes a rubber stamp, which is the honest weakness of every human-in-the-loop demo. So Interlock now treats each decision as a **training signal**. `convex/policies.ts` watches the decisions in an org: after two consistent rejections of the same tool it writes a *suggested* rule (never auto-activated), a human confirms it once in the Trust Ledger panel, and from then on `proposals.propose` consults `policyFor` and blocks the action **before anyone is woken up** — the run goes straight to `aborted` with "Blocked before it reached anyone". Rules are revocable at any time, scoped per org/sandbox with the same two gates as `decide`, and never visible or enforceable across organizations.
