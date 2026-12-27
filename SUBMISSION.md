@@ -102,6 +102,9 @@ deterministically, side by side with an unguarded agent that wires the money.
 
 ## Technical notes
 
+- The live URL is served by a Convex **production** deployment
+  (`harmless-goat-127`), not a dev one.
+
 - 33 automated tests (`npm test`, convex-test) covering authorization, the
   trust ledger, and Replay — including that one visitor's data never reaches
   another's browser. CI runs lint + tests + build on every push.
@@ -117,5 +120,5 @@ deterministically, side by side with an unguarded agent that wires the money.
 - Approvals execute in simulated mode unless a signed-in WorkOS approver
   releases the metered Treg call, which is the only path that spends money.
 - The narration is text-to-speech, not a human recording.
-- The Convex deployment backing the live URL is a **dev** deployment, which is
-  why Convex prefixes the browser tab title with an emoji.
+- Approval roles come from the WorkOS token; there is no in-app admin screen for
+  assigning them — you set them in the WorkOS dashboard.

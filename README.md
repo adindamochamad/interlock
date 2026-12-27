@@ -56,9 +56,14 @@ npx convex dev        # provisions a deployment, writes .env.local
 npm run dev           # http://localhost:5173
 ```
 
-Set `VITE_WORKOS_CLIENT_ID` in `.env.local` and `WORKOS_API_KEY` /
-`WORKOS_CLIENT_ID` as Convex deployment environment variables (WorkOS dashboard
-values). Register your app's URL in **WorkOS → Redirects**.
+Set `VITE_WORKOS_CLIENT_ID` in `.env.local` and `WORKOS_CLIENT_ID` as a Convex
+deployment environment variable (same value — it is a public OAuth client id).
+Register your app's URL in **WorkOS → Redirects**.
+
+No WorkOS **API key** is needed: identity is verified by validating the AuthKit
+access token against WorkOS' public JWKS (`convex/auth.config.ts`), which only
+requires the client id. An earlier version of this file asked for one; if you
+set it, revoke it — it is an unused credential.
 
 ## Project layout
 

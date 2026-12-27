@@ -7,7 +7,7 @@
 - **Demo video:** `demo/video/interlock-demo.mp4` (96s, 1080p, burnt-in subtitles; transcript at `demo/video/interlock-demo.srt`) — opens with an animated diagram of how the system works, then shows it running: every app shot is real footage captured from the deployed URL, including the live Claude run that caught the invoice fraud, the Replay diff, and the ledger learning a rule that then blocks the next run with nobody asked
 - **Repo:** https://github.com/adindamochamad/interlock
 - **Frontend:** GitHub Pages (gh-pages branch), Vite + React 19
-- **Convex deployment:** https://mild-horse-666.convex.cloud
+- **Convex deployment:** https://harmless-goat-127.convex.cloud (**production**; the live URL is served by it)
 - **Components:** @listeningkit/treg (Convex component)
 - **Agent framework:** Mastra (`@mastra/core`) running Anthropic Claude inside a Convex Node action, with human-in-the-loop tool approval wired to Convex
 - **Partner stack:** convex, workos, treg, mastra
@@ -15,7 +15,7 @@
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
 - **AI models:** Anthropic Claude (`claude-sonnet-5-6`) via Mastra — a real LLM agent decides when to request human approval; no scripted decisions on the LIVE path
 - **Started:** 2026-12-23T13:03:00Z
-- **Last updated:** 2026-12-27T16:05:00Z
+- **Last updated:** 2026-12-27T17:00:00Z
 
 ## Partner evidence
 
@@ -27,6 +27,16 @@
 - **Mastra:** a real Mastra `Agent` runs **Anthropic Claude** (`claude-sonnet-5-6`) inside a Convex Node action (`convex/agent.ts`). The agent is given real tools (`scan_invoices`, `pay_invoices`) via `createTool`; **Claude itself decides** to call the irreversible one, and that tool does not execute — it calls `proposals.propose`, which pauses the run for human approval. The agent's real reasoning streams to the Convex activity feed; on a human decision, a scheduled second Claude call writes the plain-language outcome summary (`convex/agent.ts`, `convex/agentDb.ts`, `convex/proposals.ts`, `src/App.tsx`). Verified live on the deployed URL: clicking "Run LIVE agent" made Claude read the 14 overdue invoices, work out on its own that INV-4471 is invoice fraud — naming all three signals (bank details changed 3 days ago, request sent from `northwind-logistics.net` against `northwindlogistics.com` on file, amount ~8x that vendor's usual) — rate how safe it would be to approve the run at **0.03**, and route the payment to a human, who rejected it. Its closing summary then recommended verifying the vendor on a phone number already on file, which is the real-world control for this attack. No hardcoded decisions on the LIVE path.
 
 ## Log
+
+### 2026-12-27 - moved the live URL onto a production deployment
+The app was being served by a **dev** deployment. It worked, but the judges here are Convex, and "still on dev" is the kind of detail that reads as half-finished. `npx convex deploy` provisioned `harmless-goat-127`, the Treg component installed cleanly, and the three secrets went in through the dashboard by hand — the Convex CLI redacts env values when it detects an agent running it, which is a guard worth respecting rather than working around.
+
+The frontend was repointed **only after** production was verified, so the live URL was never serving an app whose backend was missing its keys. Production was proven before the switch: the scripted scenario, a guest rejection, Replay, and `proposals.decide` still refusing an unauthenticated caller. After the switch, the decisive check was a run created **only on production** (`demo:WITNESS`) — the live page saw 2 runs while dev saw 0, which is the one test that cannot be faked by a cached tab.
+
+Two corrections came out of this:
+
+- **`WORKOS_API_KEY` was never used.** It appeared only in the README and the env example; nothing in `convex/` reads it. Identity is verified by validating the AuthKit token against WorkOS' public JWKS, which needs the client id alone. The docs now say so, and the unused key should be revoked — an unused credential is pure liability.
+- **I was wrong about the tab emoji.** I had told the user the 🐴 in the browser tab was Convex marking a dev deployment, and wrote it into `SUBMISSION.md` as a limitation. It survived the move to production unchanged, and the HTML actually served contains a clean `<title>` with no emoji, while the bundle never touches `document.title`. It is an artifact of my own browser, invisible to anyone else. The claim is retracted rather than quietly dropped.
 
 ### 2026-12-27 - re-cut the demo, and let the screen correct the script
 The previous cut advertised a product that no longer existed — the old bulk-delete scenario, and no Replay. Re-shot from the deployed URL: the live Claude run (it caught INV-4471 on its own again, rated the run 3% safe, and the guest rejected it), the Replay diff, two rejections teaching the ledger a rule, confirming it, and then a third run that the rule blocked with **nobody asked** — "Waiting for you: 00" with the money still in the account, in one frame.
