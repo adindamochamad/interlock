@@ -17,6 +17,7 @@
     "@convex-dev/static-hosting": "^0.2.2",
     "@listeningkit/treg": "^0.1.4",
     "@mastra/core": "^1.91.0",
+    "@sentry/react": "^11.29.0",
     "@workos-inc/authkit-react": "^0.16.3",
     "convex": "^1.52.0",
     "react": "^19.3.1",

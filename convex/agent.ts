@@ -6,6 +6,12 @@ import { action, internalAction } from "./_generated/server";
 import { internal, api } from "./_generated/api";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
+import {
+  captureActionError,
+  captureAgentRunTransaction,
+  parseSentryTrace,
+  type SpanRecord,
+} from "./lib/sentry";
 
 const MODEL = "anthropic/claude-sonnet-5-6";
 
@@ -68,11 +74,31 @@ function resolveOrg(identity: any, sandboxId?: string): string {
 }
 
 export const startRun = action({
-  args: { sandboxId: v.optional(v.string()), goal: v.optional(v.string()) },
+  args: {
+    sandboxId: v.optional(v.string()),
+    goal: v.optional(v.string()),
+    // `sentry-trace` from the browser, so this run is a child of the click that
+    // started it instead of an orphan transaction. Optional: the run works the
+    // same when Sentry is not configured at either end.
+    sentryTrace: v.optional(v.string()),
+  },
   handler: async (
     ctx,
-    { sandboxId, goal },
+    { sandboxId, goal, sentryTrace },
   ): Promise<{ runId: Id<"agentRuns"> | null; limited?: boolean; message?: string }> => {
+    const { traceId, parentSpanId } = parseSentryTrace(sentryTrace);
+    const runStartMs = Date.now();
+    const spans: SpanRecord[] = [];
+    /** Time one step of the run and keep it as a Sentry span. */
+    const track = async <T>(op: string, description: string, fn: () => Promise<T>): Promise<T> => {
+      const startMs = Date.now();
+      try {
+        return await fn();
+      } finally {
+        spans.push({ op, description, startMs, endMs: Date.now() });
+      }
+    };
+
     const identity = await ctx.auth.getUserIdentity();
     const orgId = resolveOrg(identity, sandboxId);
     const createdBy = identity?.email ?? identity?.subject ?? "guest";
@@ -93,19 +119,20 @@ export const startRun = action({
       description:
         "List the overdue vendor invoices waiting to be paid. Each invoice carries the amount, how long it is overdue, whether its bank details changed recently, the address the payment request came from, the vendor's domain on file, and what that vendor usually bills.",
       inputSchema: z.object({}),
-      execute: async () => {
-        await ctx.runMutation(internal.agentDb.logEvent, {
-          runId,
-          kind: "tool_call",
-          text: "\u2192 scan_invoices()",
-        });
-        await ctx.runMutation(internal.agentDb.logEvent, {
-          runId,
-          kind: "tool_result",
-          text: `${SCAN.overdue_count} overdue invoices \u00b7 $${SCAN.total_amount_usd.toLocaleString("en-US")} total`,
-        });
-        return SCAN;
-      },
+      execute: async () =>
+        track("gen_ai.execute_tool", "scan_invoices", async () => {
+          await ctx.runMutation(internal.agentDb.logEvent, {
+            runId,
+            kind: "tool_call",
+            text: "\u2192 scan_invoices()",
+          });
+          await ctx.runMutation(internal.agentDb.logEvent, {
+            runId,
+            kind: "tool_result",
+            text: `${SCAN.overdue_count} overdue invoices \u00b7 $${SCAN.total_amount_usd.toLocaleString("en-US")} total`,
+          });
+          return SCAN;
+        }),
     });
 
     const payTool = createTool({
@@ -119,7 +146,8 @@ export const startRun = action({
         reason: z.string().describe("plain-language reason, plus any danger you noticed"),
         confidence: z.number().min(0).max(1).describe("how confident you are this is safe, 0..1"),
       }),
-      execute: async (input: any) => {
+      execute: async (input: any) =>
+        track("gen_ai.execute_tool", "pay_invoices \u2192 human approval", async () => {
         const count = Number(input.invoice_count);
         const amount = Number(input.amount_usd);
         const summary = `Pay ${count.toLocaleString("en-US")} overdue invoices \u2014 $${amount.toLocaleString("en-US")} \u2014 ${input.reason}`;
@@ -143,7 +171,7 @@ export const startRun = action({
           status: "QUEUED_FOR_HUMAN_APPROVAL",
           note: "A human must approve. Stop now; do not call more tools.",
         };
-      },
+        }),
     });
 
     const agent = new Agent({
@@ -154,8 +182,11 @@ export const startRun = action({
       tools: { scan_invoices: scanTool, pay_invoices: payTool },
     });
 
+    let status: "ok" | "internal_error" = "ok";
     try {
-      const res: any = await agent.generate(task, { maxSteps: 6 });
+      const res: any = await track("gen_ai.invoke_agent", MODEL, () =>
+        agent.generate(task, { maxSteps: 6 }),
+      );
       const text = res?.text ?? res?.response?.text;
       if (text) {
         await ctx.runMutation(internal.agentDb.logEvent, {
@@ -165,12 +196,36 @@ export const startRun = action({
         });
       }
     } catch (e: any) {
+      status = "internal_error";
+      // The visitor still gets a usable app: the feed explains the fault and
+      // points at the scripted scenario. But the fault itself must not vanish
+      // — this catch is exactly the kind that silently hides a broken API key
+      // or a model deprecation until a judge is the one who finds it.
+      await captureActionError(e, "agent.startRun", {
+        runId,
+        orgId,
+        model: MODEL,
+        createdBy,
+      });
       await ctx.runMutation(internal.agentDb.logEvent, {
         runId,
         kind: "system",
         text: `Agent error: ${String(e?.message ?? e).slice(0, 200)}. Try the scripted scenario instead.`,
       });
     }
+
+    // One transaction per run, with a span per step. The gate's own latency is
+    // the thing Replay prices in seconds, so it is measured, not estimated.
+    await captureAgentRunTransaction({
+      name: "agent.startRun",
+      traceId,
+      parentSpanId,
+      startMs: runStartMs,
+      endMs: Date.now(),
+      status,
+      spans,
+      data: { runId, orgId, model: MODEL, guest: !identity },
+    });
     return { runId };
   },
 });
@@ -214,8 +269,15 @@ export const continueRun = internalAction({
       // than dropping it, and leave the counterfactual to the derived rows.
       text = sm?.[1]?.trim() || raw.trim() || outcome;
       narrative = io?.[1]?.trim() || null;
-    } catch {
-      /* fall back to the deterministic outcome string */
+    } catch (e) {
+      // Falls back to the deterministic outcome string, so the user sees no
+      // breakage — which is precisely why this needs to reach Sentry: a
+      // summariser that has been failing for days looks completely fine here.
+      await captureActionError(e, "agent.continueRun.summarise", {
+        runId,
+        decision,
+        model: MODEL,
+      });
     }
     await ctx.runMutation(internal.agentDb.logEvent, {
       runId,

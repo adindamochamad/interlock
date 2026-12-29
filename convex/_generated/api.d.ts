@@ -14,9 +14,12 @@ import type * as agentRuns from "../agentRuns.js";
 import type * as authz from "../authz.js";
 import type * as demo from "../demo.js";
 import type * as events from "../events.js";
+import type * as lib_env from "../lib/env.js";
+import type * as lib_sentry from "../lib/sentry.js";
 import type * as policies from "../policies.js";
 import type * as proposals from "../proposals.js";
 import type * as replay from "../replay.js";
+import type * as reporting from "../reporting.js";
 import type * as treg from "../treg.js";
 
 import type {
@@ -32,9 +35,12 @@ declare const fullApi: ApiFromModules<{
   authz: typeof authz;
   demo: typeof demo;
   events: typeof events;
+  "lib/env": typeof lib_env;
+  "lib/sentry": typeof lib_sentry;
   policies: typeof policies;
   proposals: typeof proposals;
   replay: typeof replay;
+  reporting: typeof reporting;
   treg: typeof treg;
 }>;
 

@@ -4,6 +4,7 @@ import { ConvexReactClient, ConvexProviderWithAuth } from "convex/react";
 import { AuthKitProvider, useAuth } from "@workos-inc/authkit-react";
 import "./index.css";
 import App from "./App.tsx";
+import { startReporting } from "./lib/reporting";
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
 const workosClientId = import.meta.env.VITE_WORKOS_CLIENT_ID as string | undefined;
@@ -15,6 +16,10 @@ if (!workosClientId) {
 }
 
 const convex = new ConvexReactClient(convexUrl);
+
+// Ask the backend where error reports go, then (only if it says) load Sentry.
+// Started before render so a crash during the first paint is still reported.
+startReporting(convex);
 // Defaults to the app's own origin + base path (works on localhost AND on a
 // project GitHub Pages subpath). Register this exact URI in WorkOS → Redirects.
 const redirectUri =

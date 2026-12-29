@@ -3,6 +3,7 @@ import { useQuery, useMutation, useAction } from "convex/react";
 import { useAuth } from "@workos-inc/authkit-react";
 import { api } from "../convex/_generated/api";
 import type { Doc } from "../convex/_generated/dataModel";
+import { report, traceHeader } from "./lib/reporting";
 
 /* ---------------- icons ---------------- */
 const ICONS: Record<string, ReactNode> = {
@@ -473,9 +474,15 @@ export default function App() {
   async function launchAgent() {
     setAgentBusy(true); setAgentMsg(null);
     try {
-      const res = await runAgent({ sandboxId });
+      // Hand the page's trace id to the action so the click and the agent run
+      // are one Sentry trace, not two unrelated events. Undefined when Sentry
+      // is off, which the action reads as "start your own trace".
+      const res = await runAgent({ sandboxId, sentryTrace: traceHeader() });
       if (res?.limited) setAgentMsg(res.message ?? "Rate limited — run the scripted scenario instead.");
-    } catch {
+    } catch (e) {
+      // The visitor is steered to the scripted scenario, so this failure is
+      // invisible to them — report it rather than letting it disappear.
+      report(e, { where: "launchAgent", sandboxId });
       setAgentMsg("The live agent hit an error — run the scripted scenario instead.");
     } finally {
       setAgentBusy(false);

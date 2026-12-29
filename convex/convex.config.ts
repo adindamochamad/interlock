@@ -18,6 +18,13 @@ const app = defineApp({
     ANTHROPIC_API_KEY: v.optional(v.string()),
     /** AuthKit client id (WorkOS). Public by design, not a secret. */
     WORKOS_CLIENT_ID: v.optional(v.string()),
+    /**
+     * Where error reports and agent-run traces go (Sentry). A DSN is public by
+     * design — it is write-only ingestion — but it is served to the browser by
+     * `reporting.address` rather than baked into the bundle, so rotating it is
+     * a deployment change and not a rebuild.
+     */
+    SENTRY_DSN: v.optional(v.string()),
   },
 });
 
