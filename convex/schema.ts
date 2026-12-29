@@ -139,4 +139,25 @@ export default defineSchema({
     ),
     text: v.string(),
   }).index("by_run", ["runId"]),
+
+  // In-app approver grants.
+  //
+  // WorkOS stays the root of trust: identity, organization and the `admin`
+  // claim all come from the verified access token, and nothing written here
+  // can create an admin (see the role union — there is no "admin" option). So
+  // this table can DELEGATE the power to approve, and can never grant the
+  // power to delegate. Removing every row leaves exactly the WorkOS-only
+  // behaviour this app shipped with.
+  //
+  // Keyed by email because that is what an admin actually knows when adding a
+  // colleague; see docs/FAKED.md for why that is a shortcut.
+  memberRoles: defineTable({
+    orgId: v.string(), // taken from the granter's token, never from the client
+    email: v.string(), // lower-cased
+    role: v.union(v.literal("approver"), v.literal("viewer")),
+    grantedBy: v.string(),
+    grantedAt: v.number(),
+  })
+    .index("by_org", ["orgId"])
+    .index("by_org_email", ["orgId", "email"]),
 });

@@ -19,6 +19,7 @@ import type * as lib_score from "../lib/score.js";
 import type * as lib_sentry from "../lib/sentry.js";
 import type * as lib_trapSet from "../lib/trapSet.js";
 import type * as lib_verdict from "../lib/verdict.js";
+import type * as members from "../members.js";
 import type * as policies from "../policies.js";
 import type * as proof from "../proof.js";
 import type * as proposals from "../proposals.js";
@@ -44,6 +45,7 @@ declare const fullApi: ApiFromModules<{
   "lib/sentry": typeof lib_sentry;
   "lib/trapSet": typeof lib_trapSet;
   "lib/verdict": typeof lib_verdict;
+  members: typeof members;
   policies: typeof policies;
   proof: typeof proof;
   proposals: typeof proposals;

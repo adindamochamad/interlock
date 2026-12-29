@@ -115,6 +115,7 @@ it ever reaches zero, suspect the trap set was bent to fit the rule.
 | The gate beats trusting the agent | 18/20 vs 7/20 on pre-committed labels (`tests/proof.test.ts`) |
 | Reports never carry identity | 7 tests scrub emails, JWTs, auth codes, click crumbs (`tests/scrub.test.ts`) |
 | A client cannot grant itself approval | 10 tests: unauthenticated, cross-org and non-approver `decide` all refused (`tests/authz.test.ts`) |
+| An in-app grant cannot escalate to admin | 16 tests: a granted approver still cannot grant, `role: "admin"` is rejected by the validator, cross-org revoke by id is refused (`tests/members.test.ts`) |
 | The gate's latency is real, not estimated | Measured in the Convex action and sent to Sentry as spans. A recorded run: `agent.startRun` 7.86s, `gen_ai.invoke_agent` 7.40s, `gen_ai.execute_tool` 361ms (`convex/lib/sentry.ts`) |
 | The site is Convex, not a web host | Served from `*.convex.site` by the static-hosting component |
 
@@ -127,7 +128,7 @@ Five partners. Remove any one and a feature stops working.
 | Partner | What it does in Interlock | Where to look |
 |---|---|---|
 | **Convex** | The whole backend, and **two components**: Treg, and static hosting that serves this site — so there is no other web host. Reactive queries make two browsers agree instantly; the scheduler paces the agent; indexes scope every read by org. | [`convex/schema.ts`](convex/schema.ts), [`convex/proposals.ts`](convex/proposals.ts), [`convex/convex.config.ts`](convex/convex.config.ts) |
-| **WorkOS** | Real auth. Convex validates the AuthKit access token **server-side** via customJwt; org and role come from the token, so a client cannot grant itself approval rights. Releasing real spend needs an `approver`/`admin` in a real org. | [`convex/auth.config.ts`](convex/auth.config.ts), [`convex/authz.ts`](convex/authz.ts), [`tests/authz.test.ts`](tests/authz.test.ts) |
+| **WorkOS** | Real auth, and the root of trust. Convex validates the AuthKit access token **server-side** via customJwt; identity, org and `admin` come only from that token. Admins then manage approvers **in the app** (Access panel) — and a grant can hand out the power to *approve* but never the power to *grant*, so the overlay can never escalate past WorkOS. | [`convex/auth.config.ts`](convex/auth.config.ts), [`convex/authz.ts`](convex/authz.ts), [`convex/members.ts`](convex/members.ts), [`tests/members.test.ts`](tests/members.test.ts) |
 | **Treg** | Governed external execution. The agent requests a real third-party call through the Treg Convex component; Interlock holds it, and on release it runs under a **$0.05** ceiling with the receipt logged. | [`convex/treg.ts`](convex/treg.ts) |
 | **Mastra** | The live agent: a Mastra `Agent` running Anthropic Claude with real tools via `createTool`, inside a Convex Node action. Claude decides to ask. | [`convex/agent.ts`](convex/agent.ts) |
 | **Sentry** | The gate reports its own failures — two `catch` blocks here used to swallow a dead API key silently. The DSN is served by the backend, not bundled, so the SDK loads only when configured and a visitor without one downloads nothing. Every report is scrubbed in the browser first. Each agent run is a transaction with a span per step, carrying the browser's trace id. | [`src/lib/reporting.ts`](src/lib/reporting.ts), [`src/lib/scrub.ts`](src/lib/scrub.ts), [`convex/lib/sentry.ts`](convex/lib/sentry.ts) |
@@ -181,7 +182,7 @@ Register your app's URL under **WorkOS → Redirects**.
 Checks:
 
 ```bash
-npm test     # 50 tests: authorization, trust ledger, Replay, scrubbing, the trap set
+npm test     # 66 tests: authorization, role grants, trust ledger, Replay, scrubbing, the trap set
 npm run lint
 npm run build
 npx convex run proof:score     # the Proof table, from your own deployment
@@ -208,6 +209,7 @@ npm run deploy
 | `convex/lib/trapSet.ts` | 20 labelled cases, committed before the evaluator |
 | `convex/lib/verdict.ts` | the gate's decision, from verifiable fields only |
 | `convex/lib/sentry.ts` | agent-run traces from inside a Convex action |
+| `convex/members.ts` | in-app approver grants, layered over the WorkOS token |
 | `src/App.tsx` | the realtime control room |
 | `docs/FAKED.md` | everything that stands in for something real |
 | `hackathon.md` | Build Break build log |

@@ -61,9 +61,18 @@ Not a human recording.
 `demo/video/interlock-demo.mp4` was cut on 27 December and predates Convex
 static hosting, Sentry and the Proof panel. The live URL is ahead of it.
 
-### WorkOS roles are set in the WorkOS dashboard
-There is no in-app screen for assigning `approver` or `admin`. The app reads
-the role from the token; it cannot change it.
+### Approver grants are keyed by email, not by WorkOS user id
+There *is* now an in-app screen (**Access**) where an admin grants or revokes
+`approver`, and those grants really do decide who can act. But they are stored
+against the lower-cased email from the token, not the stable WorkOS subject id.
+If someone changes their email address in WorkOS, their grant stops matching and
+silently falls back to whatever WorkOS says — it fails closed, not open, but it
+fails quietly. Keying on the subject id and resolving the email for display is
+the correct fix and is not done.
+
+`admin` itself is still only ever a WorkOS token claim. Nothing in the app can
+create one, by design (`convex/schema.ts` has no `admin` option in the role
+union), so promoting someone to admin remains a WorkOS dashboard action.
 
 ---
 

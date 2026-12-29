@@ -130,5 +130,12 @@ deterministically, side by side with an unguarded agent that wires the money.
 - Approvals execute in simulated mode unless a signed-in WorkOS approver
   releases the metered Treg call, which is the only path that spends money.
 - The narration is text-to-speech, not a human recording.
-- Approval roles come from the WorkOS token; there is no in-app admin screen for
-  assigning them — you set them in the WorkOS dashboard.
+- Admins now grant and revoke approvers **in the app** (Access panel), but the
+  grants are keyed by the email in the token rather than the stable WorkOS user
+  id, so changing an email address silently drops the grant. It fails closed,
+  not open. `admin` itself is still only ever a WorkOS token claim — nothing in
+  the app can create one, deliberately.
+- The 20 trap cases are hand-labelled by one person. That is enough to separate
+  three deciders and expose the rule's blind spots; it is not enough to claim a
+  generalisable accuracy figure, and the evaluator was written against the set
+  (labels committed first, in `4425ac2`).

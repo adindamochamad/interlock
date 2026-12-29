@@ -3,7 +3,7 @@ import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { Claims } from "./authz";
-import { DEMO_ORG, actorOrgOf, isSandbox } from "./authz";
+import { DEMO_ORG, actorOrgOf, canApprove, effectiveRole, isSandbox } from "./authz";
 import { learnFromDecisions, policyFor, recordSignal } from "./policies";
 import { recordCounterfactual } from "./replay";
 
@@ -240,13 +240,26 @@ export const decide = mutation({
     if (run.orgId !== actorOrg) {
       throw new Error("This run belongs to another organization.");
     }
-    // Inside a real WorkOS org, the role claim decides. No implicit approver.
-    if (orgId !== null && orgRole !== "approver" && orgRole !== "admin") {
-      throw new Error("Your WorkOS role cannot approve — an approver or admin must decide.");
+    // Inside a real WorkOS org, the effective role decides: the WorkOS claim,
+    // or an in-app grant an admin of THIS org recorded (see convex/members.ts).
+    // No implicit approver either way.
+    const role = await effectiveRole(ctx as never, actorOrg, {
+      ...claims,
+      email: identity.email ?? null,
+    });
+    if (orgId !== null && !canApprove(role)) {
+      throw new Error("Your role cannot approve — an approver or admin must decide.");
     }
 
     const actorId = identity.email ?? identity.subject ?? "unknown";
-    const actorRole = orgRole ?? "org owner";
+    // Record which source granted it, so the audit trail distinguishes "WorkOS
+    // said so" from "an admin granted this in-app".
+    const actorRole =
+      role === null
+        ? "org owner"
+        : role === orgRole
+          ? role
+          : `${role} (granted in-app)`;
     return await applyDecision(ctx, proposal, proposalId, decision, actorId, actorRole, reason);
   },
 });

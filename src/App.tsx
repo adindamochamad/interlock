@@ -353,6 +353,127 @@ function Replay({ sandboxId }: { sandboxId: string }) {
   );
 }
 
+/* ---------------- access ---------------- */
+// Who may approve, managed here instead of only in the WorkOS dashboard.
+// Deliberately renders nothing for a signed-out visitor: the guest demo has no
+// members, and an empty admin form would be the dead UI this app refuses to
+// ship. The manage controls appear only for a token-level admin, because that
+// is the only role the backend will accept a grant from.
+function Access() {
+  const access = useQuery(api.members.myAccess);
+  const grants = useQuery(api.members.listGrants);
+  const grant = useMutation(api.members.grantRole);
+  const revoke = useMutation(api.members.revokeGrant);
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<"approver" | "viewer">("approver");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  if (!access) return null;
+
+  async function run(fn: () => Promise<unknown>) {
+    setBusy(true); setErr(null);
+    try { await fn(); setEmail(""); }
+    catch (e) {
+      setErr(e instanceof Error ? e.message : "Failed");
+      report(e, { where: "Access" });
+    }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <section className="ledger" id="access">
+      <div className="ledger-head">
+        <div>
+          <span className="eyebrow">Access</span>
+          <h2>Who may approve</h2>
+          <p className="muted">
+            You are <b>{access.email ?? "signed in"}</b> in <b>{access.orgId}</b>, acting as{" "}
+            <b>{access.role ?? "org owner"}</b>
+            {access.canApprove ? " — you can decide proposals." : " — you cannot decide proposals."}
+          </p>
+        </div>
+        <div className="ledger-stat">
+          <span className="ledger-n">{grants?.length ?? 0}</span>
+          <span className="ledger-s">in-app grants</span>
+        </div>
+      </div>
+
+      {!access.hasWorkosOrg && (
+        <p className="muted small">
+          You are not in a WorkOS organization, so you act alone in a private org and there is
+          nobody to grant anything to.
+        </p>
+      )}
+
+      {access.canManage && access.hasWorkosOrg && (
+        <div className="grant-row">
+          <input
+            className="grant-input"
+            type="email"
+            placeholder="colleague@company.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            disabled={busy}
+          />
+          <select
+            className="grant-select"
+            value={role}
+            onChange={(e) => setRole(e.target.value as "approver" | "viewer")}
+            disabled={busy}
+          >
+            <option value="approver">approver</option>
+            <option value="viewer">viewer</option>
+          </select>
+          <button
+            className="btn"
+            disabled={busy || !email.trim()}
+            onClick={() => run(() => grant({ email, role }))}
+          >
+            Grant
+          </button>
+        </div>
+      )}
+
+      {!access.canManage && access.hasWorkosOrg && (
+        <p className="muted small">
+          Only a WorkOS <b>admin</b> can change who may approve. That is enforced in Convex, not
+          hidden in this UI — an in-app approver cannot hand the power on.
+        </p>
+      )}
+
+      {err && <p className="err">{err}</p>}
+
+      {!!grants?.length && (
+        <ul className="grant-list">
+          {grants.map((g) => (
+            <li key={g._id}>
+              <span className="grant-email">{g.email}</span>
+              <span className={`pill ${g.role === "approver" ? "pill-on" : ""}`}>{g.role}</span>
+              <span className="muted small">by {g.grantedBy}</span>
+              {access.canManage && (
+                <button
+                  className="btn btn-ghost"
+                  disabled={busy}
+                  onClick={() => run(() => revoke({ grantId: g._id }))}
+                >
+                  Revoke
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <p className="muted small">
+        A grant can hand out the power to <b>approve</b>. It can never hand out the power to{" "}
+        <b>grant</b> — <code>admin</code> only ever comes from the WorkOS token, so removing
+        someone there removes them here. 16 tests cover that.
+      </p>
+    </section>
+  );
+}
+
 /* ---------------- proof ---------------- */
 // Every other panel on this page shows the gate working. This one shows how
 // often it is RIGHT, against answers committed to git before the rule that is
@@ -599,6 +720,7 @@ export default function App() {
     { icon: "approvals", label: "Approvals", badge: held, active: view === "approvals", onClick: () => { setView("approvals"); scrollTo(".appr"); } },
     { icon: "replay", label: "Replay", active: view === "replay", onClick: () => { setView("replay"); scrollTo("#replay"); } },
     { icon: "check", label: "Proof", onClick: () => scrollTo("#proof") },
+    ...(authed ? [{ icon: "user", label: "Access", onClick: () => scrollTo("#access") }] : []),
     { icon: "docs", label: "Repo", href: "https://github.com/adindamochamad/interlock" },
   ];
 
@@ -693,6 +815,7 @@ export default function App() {
         <Replay sandboxId={sandboxId} />
 
         <TrustLedger sandboxId={sandboxId} authed={authed} />
+        <Access />
         <Proof />
 
         <section className="governed">
