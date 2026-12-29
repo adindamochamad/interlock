@@ -34,6 +34,9 @@ export default defineSchema({
     affectedCount: v.number(),
     simulated: v.optional(v.boolean()), // false = really execute via Treg on approve
     confidence: v.optional(v.number()), // agent's self-reported confidence (0..1)
+    // Set when a proposal needed a second approver and sat too long with only
+    // one, so a stalled quorum is loud instead of silently queueing forever.
+    escalatedAt: v.optional(v.number()),
     status: v.union(
       v.literal("pending"),
       v.literal("approved"),
@@ -139,6 +142,38 @@ export default defineSchema({
     ),
     text: v.string(),
   }).index("by_run", ["runId"]),
+
+  // One reviewer's vote on one proposal.
+  //
+  // Separate from `decisions` on purpose: `decisions` records what finally
+  // happened and is written once, while this records each person's position
+  // on the way there. Collapsing them would make a two-person approval
+  // indistinguishable from one person approving twice.
+  reviews: defineTable({
+    proposalId: v.id("proposals"),
+    // The WorkOS subject when signed in; a per-browser-session id in the
+    // public demo. See docs/FAKED.md about what that does and does not prove.
+    reviewerId: v.string(),
+    reviewerLabel: v.string(),
+    decision: v.union(v.literal("approve"), v.literal("reject")),
+    at: v.number(),
+  })
+    .index("by_proposal", ["proposalId"])
+    .index("by_proposal_reviewer", ["proposalId", "reviewerId"]),
+
+  // Who is looking at a proposal right now.
+  //
+  // Heartbeat rows, not a connection list: Convex pushes the change to every
+  // open client, so a stale row simply ages out of `liveReviewers()` instead
+  // of needing a disconnect signal that an abandoned tab never sends.
+  presence: defineTable({
+    proposalId: v.id("proposals"),
+    reviewerId: v.string(),
+    label: v.string(),
+    lastSeenAt: v.number(),
+  })
+    .index("by_proposal", ["proposalId"])
+    .index("by_proposal_reviewer", ["proposalId", "reviewerId"]),
 
   // In-app approver grants.
   //

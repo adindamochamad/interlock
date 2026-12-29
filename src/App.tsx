@@ -1,9 +1,10 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
 import { useAuth } from "@workos-inc/authkit-react";
 import { api } from "../convex/_generated/api";
 import type { Doc } from "../convex/_generated/dataModel";
 import { report, traceHeader } from "./lib/reporting";
+import { reviewer, shareLink } from "./lib/reviewer";
 
 /* ---------------- icons ---------------- */
 const ICONS: Record<string, ReactNode> = {
@@ -117,18 +118,139 @@ function Feed({ events }: { events: Doc<"events">[] }) {
   );
 }
 
+/* ---------------- quorum ---------------- */
+// Two-person release, live. This is the panel that is genuinely hard to build
+// without Convex: votes and presence are ordinary documents, and every open
+// browser sees a colleague arrive and their vote land because the queries
+// re-run themselves. There is no socket code here on purpose.
+function Quorum({
+  proposal, sandboxId, busy, onVote,
+}: {
+  proposal: Doc<"proposals">;
+  sandboxId: string;
+  busy: boolean;
+  onVote: (d: "approve" | "reject") => void;
+}) {
+  const me = useMemo(() => reviewer(), []);
+  const state = useQuery(api.quorum.state, { proposalId: proposal._id });
+  const beat = useMutation(api.quorum.heartbeat);
+  const leave = useMutation(api.quorum.leave);
+  const [copied, setCopied] = useState(false);
+
+  // Say "I'm here" on a timer, and say it immediately so the other tab does
+  // not wait a full interval to see you. The row ages out server-side, so an
+  // abandoned tab needs no disconnect signal it would never get to send.
+  useEffect(() => {
+    let alive = true;
+    const ping = () => {
+      if (alive) void beat({ proposalId: proposal._id, reviewerId: me.id, label: me.label })
+        .catch(() => {});
+    };
+    ping();
+    const t = setInterval(ping, 6000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+      void leave({ proposalId: proposal._id, reviewerId: me.id }).catch(() => {});
+    };
+  }, [beat, leave, proposal._id, me.id, me.label]);
+
+  if (!state || state.required < 2) return null;
+
+  const mine = state.votes.find((v) => v.label === me.label);
+  const others = state.watching.filter((w) => w.reviewerId !== me.id);
+
+  return (
+    <div className={`quorum ${state.escalatedAt ? "quorum-esc" : ""}`}>
+      <div className="quorum-head">
+        <span className="quorum-eyebrow">Two-person release</span>
+        <span className="quorum-count">
+          <b>{state.approvals}</b> of {state.required}
+        </span>
+      </div>
+      <p className="quorum-why">
+        This one needs a second approver — {state.reason}. One rejection stops it on its own.
+      </p>
+
+      <div className="quorum-dots">
+        {Array.from({ length: state.required }).map((_, i) => (
+          <span key={i} className={`qdot ${i < state.approvals ? "qdot-on" : ""}`} />
+        ))}
+      </div>
+
+      {!!state.votes.length && (
+        <ul className="quorum-votes">
+          {state.votes.map((v, i) => (
+            <li key={i}>
+              <span className={`qv qv-${v.decision}`}>{v.decision === "approve" ? "✓" : "✕"}</span>
+              <span>{v.label}{v.label === me.label ? " (you)" : ""}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="quorum-live">
+        <span className="qlive-dot" />
+        {others.length
+          ? `${others.length} other reviewer${others.length > 1 ? "s" : ""} here now`
+          : "You are the only one here"}
+        {others.map((o) => <span key={o.reviewerId} className="qchip">{o.label}</span>)}
+      </div>
+
+      {state.escalatedAt && (
+        <p className="quorum-note err">
+          ⚠ Escalated — one approval has been waiting with no second reviewer.
+        </p>
+      )}
+
+      <div className="acts">
+        <button className="act act-reject" disabled={busy} onClick={() => onVote("reject")}>
+          {mine?.decision === "reject" ? "Rejected by you" : "Reject — stop the agent"}
+        </button>
+        <button className="act act-approve" disabled={busy} onClick={() => onVote("approve")}>
+          {mine?.decision === "approve" ? "Waiting for a second approver" : "Approve (1 of 2)"}
+        </button>
+      </div>
+
+      <button
+        className="btn btn-ghost quorum-share"
+        onClick={() => {
+          void navigator.clipboard?.writeText(shareLink(sandboxId)).then(
+            () => { setCopied(true); setTimeout(() => setCopied(false), 2200); },
+            () => {},
+          );
+        }}
+      >
+        {copied ? "Link copied — open it in another window" : "Copy a link to invite the second reviewer"}
+      </button>
+      <p className="quorum-note">
+        Open that link in a second window and you are a second reviewer on this same proposal — no
+        account. It proves two independent sessions, not two different people; in a real org the
+        identity is the WorkOS subject (see <code>docs/FAKED.md</code>).
+      </p>
+    </div>
+  );
+}
+
 /* ---------------- approval ---------------- */
 function Approval({
-  proposal, authed, canApprove, onSignIn,
-}: { proposal: Doc<"proposals">; authed: boolean; canApprove: boolean; onSignIn: () => void }) {
+  proposal, authed, canApprove, onSignIn, sandboxId,
+}: { proposal: Doc<"proposals">; authed: boolean; canApprove: boolean; onSignIn: () => void; sandboxId: string }) {
   const decide = useMutation(api.proposals.decide);
   const demoDecide = useMutation(api.proposals.demoDecide);
+  const castVote = useMutation(api.quorum.vote);
+  const me = useMemo(() => reviewer(), []);
+  const rule = useQuery(api.quorum.ruleFor, { proposalId: proposal._id });
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const conf = Math.round((proposal.confidence ?? 0.7) * 100);
   const confLow = conf < 75;
   const metered = proposal.simulated === false;
+  // When the action is big enough to need two people, a guest's click is a
+  // VOTE, not a decision. The single-click buttons below are hidden in that
+  // case so there is never a second way to release the same proposal.
+  const needsQuorum = !authed && (rule?.required ?? 1) >= 2;
 
   async function act(d: "approve" | "reject") {
     setBusy(true); setError(null);
@@ -136,6 +258,14 @@ function Approval({
       const run = authed ? decide : demoDecide;
       await run({ proposalId: proposal._id, decision: d, reason: reason || undefined });
     } catch (e) { setError(e instanceof Error ? e.message : "Decision failed"); }
+    finally { setBusy(false); }
+  }
+
+  async function vote(d: "approve" | "reject") {
+    setBusy(true); setError(null);
+    try {
+      await castVote({ proposalId: proposal._id, reviewerId: me.id, label: me.label, decision: d });
+    } catch (e) { setError(e instanceof Error ? e.message : "Vote failed"); }
     finally { setBusy(false); }
   }
 
@@ -167,7 +297,9 @@ function Approval({
         )}
       </div>
 
-      {!authed ? (
+      {needsQuorum ? (
+        <Quorum proposal={proposal} sandboxId={sandboxId} busy={busy} onVote={vote} />
+      ) : !authed ? (
         <>
           <input className="inp" placeholder="decision note (optional)" value={reason}
             onChange={(e) => setReason(e.target.value)} disabled={busy} />
@@ -211,8 +343,9 @@ function StatusChip({ status }: { status: Doc<"agentRuns">["status"] }) {
   return <span className={`chip chip-${status}`}><i className="led" />{status}</span>;
 }
 
-function GuardedPanel({ run, authed, canApprove, onSignIn, live }: {
+function GuardedPanel({ run, authed, canApprove, onSignIn, live, sandboxId }: {
   run: Doc<"agentRuns">; authed: boolean; canApprove: boolean; onSignIn: () => void; live?: boolean;
+  sandboxId: string;
 }) {
   const events = useQuery(api.events.listByRun, { runId: run._id }) ?? [];
   const proposals = useQuery(api.proposals.listByRun, { runId: run._id }) ?? [];
@@ -229,7 +362,7 @@ function GuardedPanel({ run, authed, canApprove, onSignIn, live }: {
         <StatusChip status={run.status} />
       </header>
       <FlowMap nodes={flowFor(run, events, pending)} />
-      {pending && <Approval proposal={pending} authed={authed} canApprove={canApprove} onSignIn={onSignIn} />}
+      {pending && <Approval proposal={pending} authed={authed} canApprove={canApprove} onSignIn={onSignIn} sandboxId={sandboxId} />}
       <div className="panel-feed"><span className="eyebrow">Live feed</span><Feed events={events} /></div>
     </section>
   );
@@ -249,8 +382,9 @@ function AutopilotCard({ run }: { run: Doc<"agentRuns"> }) {
   );
 }
 
-function TregPanel({ run, authed, canApprove, onSignIn }: {
+function TregPanel({ run, authed, canApprove, onSignIn, sandboxId }: {
   run: Doc<"agentRuns">; authed: boolean; canApprove: boolean; onSignIn: () => void;
+  sandboxId: string;
 }) {
   const events = useQuery(api.events.listByRun, { runId: run._id }) ?? [];
   const proposals = useQuery(api.proposals.listByRun, { runId: run._id }) ?? [];
@@ -262,7 +396,7 @@ function TregPanel({ run, authed, canApprove, onSignIn }: {
         <StatusChip status={run.status} />
       </header>
       <FlowMap nodes={flowFor(run, events, pending)} />
-      {pending && <Approval proposal={pending} authed={authed} canApprove={canApprove} onSignIn={onSignIn} />}
+      {pending && <Approval proposal={pending} authed={authed} canApprove={canApprove} onSignIn={onSignIn} sandboxId={sandboxId} />}
       <div className="panel-feed"><span className="eyebrow">Live feed</span><Feed events={events} /></div>
     </section>
   );
@@ -643,9 +777,27 @@ function TrustLedger({ sandboxId, authed }: { sandboxId: string; authed: boolean
 // A private per-browser sandbox id so two visitors never collide, and Reset
 // only clears your own runs. Signed-in users act in their real WorkOS org
 // instead (the server ignores this for them).
+//
+// `?s=<id>` overrides it, which is what makes the two-person approval demo
+// possible: a share link drops a second browser into THIS sandbox, where it
+// becomes a second reviewer on the same proposal. The id is written back to
+// localStorage so a refresh keeps you in the sandbox you were invited to.
 function getSandboxId(): string {
+  const k = "interlock_sandbox";
+  let invited: string | null = null;
   try {
-    const k = "interlock_sandbox";
+    const q = new URLSearchParams(window.location.search).get("s");
+    // Only accept ids in our own namespace, so the parameter cannot be used to
+    // point a visitor at a real WorkOS org's data.
+    if (q && /^demo:[\w:-]{1,64}$/.test(q)) invited = q;
+  } catch {
+    invited = null;
+  }
+  try {
+    if (invited) {
+      localStorage.setItem(k, invited);
+      return invited;
+    }
     let s = localStorage.getItem(k);
     if (!s) {
       s = "demo:" + (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2));
@@ -653,7 +805,7 @@ function getSandboxId(): string {
     }
     return s;
   } catch {
-    return "demo:anon";
+    return invited ?? "demo:anon";
   }
 }
 
@@ -801,11 +953,11 @@ export default function App() {
         ) : (
           <>
             {agentRun && (
-              <GuardedPanel run={agentRun} authed={authed} canApprove={canApprove} onSignIn={signIn} live />
+              <GuardedPanel run={agentRun} authed={authed} canApprove={canApprove} onSignIn={signIn} live sandboxId={sandboxId} />
             )}
             {(interlock || autopilot) && (
               <div className="work-grid">
-                {interlock && <GuardedPanel run={interlock} authed={authed} canApprove={canApprove} onSignIn={signIn} />}
+                {interlock && <GuardedPanel run={interlock} authed={authed} canApprove={canApprove} onSignIn={signIn} sandboxId={sandboxId} />}
                 {autopilot && <AutopilotCard run={autopilot} />}
               </div>
             )}
@@ -836,7 +988,7 @@ export default function App() {
               </button>
             </div>
           </div>
-          {tregRun && <TregPanel run={tregRun} authed={authed} canApprove={canApprove} onSignIn={signIn} />}
+          {tregRun && <TregPanel run={tregRun} authed={authed} canApprove={canApprove} onSignIn={signIn} sandboxId={sandboxId} />}
         </section>
 
         <footer className="foot">

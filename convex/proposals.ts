@@ -1,4 +1,4 @@
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -261,6 +261,40 @@ export const decide = mutation({
           ? role
           : `${role} (granted in-app)`;
     return await applyDecision(ctx, proposal, proposalId, decision, actorId, actorRole, reason);
+  },
+});
+
+/**
+ * Apply a decision that a QUORUM reached, rather than one person.
+ *
+ * Internal on purpose. `convex/quorum.ts` counts votes but deliberately does
+ * not write a proposal's status: every transition — single approver, guest,
+ * or quorum — funnels through `applyDecision` here, so the trust ledger, the
+ * counterfactual and the audit row are written the same way whoever decided.
+ * A second status-writer would be a second place for those to drift apart.
+ */
+export const resolveQuorum = internalMutation({
+  args: {
+    proposalId: v.id("proposals"),
+    decision: v.union(v.literal("approve"), v.literal("reject")),
+    actorId: v.string(),
+    actorRole: v.string(),
+  },
+  handler: async (ctx, { proposalId, decision, actorId, actorRole }) => {
+    const proposal = await ctx.db.get(proposalId);
+    if (!proposal) throw new Error("Proposal not found");
+    // Re-check under the mutation rather than trusting the caller: two votes
+    // landing together must not both resolve it.
+    if (proposal.status !== "pending") return null;
+    return await applyDecision(
+      ctx,
+      proposal,
+      proposalId,
+      decision,
+      actorId,
+      actorRole,
+      undefined,
+    );
   },
 });
 
