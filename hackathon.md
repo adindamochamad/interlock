@@ -32,6 +32,27 @@
 
 ## Log
 
+### 2026-12-29 - judge-proofing pass: one real hole, and two findings that were my own bad tests
+Ran the pre-submission pass against the deployed app the way a judge opens it: no account, laptop width, cold.
+
+**The real finding.** `demo.resetAll` wipes every row in every table across every org, and it shipped as a public `mutation` with no auth check. Convex public mutations are callable straight from a visitor's browser console, so it sat one devtools line away from erasing a judge's session mid-review — while the app's own front page claims real orgs only ever see their own runs. Now an `internalMutation`, verified at the wire against production with a control that proves the test discriminates:
+
+```
+demo:resetAll -> {"status":"error" ...}     refused
+demo:reset    -> {"status":"success"}       control, still works
+```
+
+Alongside it, `reset` and `clearScenario` were reading whole tables and filtering `orgId` in JS. That was correctly scoped, so it was not a second vulnerability — but a tenant field you declare and never query by makes the `by_org` indexes look decorative, and it is the first thing an auth-minded reviewer greps for. Scoping now happens in the lookup.
+
+**Two findings that turned out to be my own measurement errors**, recorded because the pattern matters more than the result:
+
+- Every nav item reported `scrollY = 0`, which reads as dead UI. It is not: `scrollIntoView({behavior:'smooth'})` is a **no-op in headless Chromium**. The same calls with `behavior:'auto'` scroll to 652 and 1007. Confirming a second way before reporting is what separates a bug from a renderer artifact.
+- `.appr` looked absent from the DOM, suggesting the Approvals button pointed at nothing. It was absent because I checked *after* rejecting every proposal. With one pending it is present, the badge reads `1`, and the button scrolls to it.
+
+**Clean:** no stale live URL outside dated log entries, no "(in progress)" claims, all five partners named in README, SUBMISSION, `hackathon.md` and the app footer, no horizontal overflow at 1366px, and the scenario runs twice back-to-back without stale state.
+
+Tests 66 → 69.
+
 ### 2026-12-29 - the demo video was re-cut, because the old one advertised an app that no longer exists
 The previous cut was filmed on 27 Dec. Since then the app moved to Convex static hosting, gained Sentry, gained the Proof scoreboard and gained the Access panel. A video that shows none of that is worse than no video, so it was re-shot from scratch rather than patched.
 
