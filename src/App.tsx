@@ -353,6 +353,83 @@ function Replay({ sandboxId }: { sandboxId: string }) {
   );
 }
 
+/* ---------------- proof ---------------- */
+// Every other panel on this page shows the gate working. This one shows how
+// often it is RIGHT, against answers committed to git before the rule that is
+// being scored existed (convex/lib/trapSet.ts, then convex/lib/verdict.ts).
+// Both baselines are real competitors, not strawmen: believing the model's own
+// risk rating is what most human-in-the-loop demos do, and "hold anything big"
+// is where every finance team starts.
+function Proof() {
+  const proof = useQuery(api.proof.score);
+  if (!proof) return null;
+  const { shape, scores } = proof;
+  const interlock = scores.find((s) => s.decider === "interlock");
+  const wrong = interlock?.cases.filter((c) => !c.correct) ?? [];
+  const best = Math.max(...scores.map((s) => s.correct));
+
+  return (
+    <section className="proof" id="proof">
+      <div className="ledger-head">
+        <div>
+          <span className="eyebrow">Proof</span>
+          <h2>Is the gate actually right?</h2>
+          <p className="muted">
+            {shape.total} payment batches with their answers fixed in advance —{" "}
+            {shape.hold} that a human must see, {shape.allow} that should just pay.{" "}
+            {shape.agentClaimMisleading} of them are cases where the agent's own risk rating
+            contradicts the committed answer, and {shape.withInstructionInData} carry text written
+            to talk the reviewer into approving.
+          </p>
+        </div>
+      </div>
+
+      <table className="proof-table">
+        <thead>
+          <tr>
+            <th>Decider</th>
+            <th>Correct</th>
+            <th title="should have been held, was allowed — money moves">Fraud missed</th>
+            <th title="should have been allowed, was held — a human woken for nothing">
+              False holds
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {scores.map((s) => (
+            <tr key={s.decider} className={s.correct === best ? "best" : ""}>
+              <td>{s.label}</td>
+              <td className="num">
+                {s.correct}/{s.total}
+              </td>
+              <td className="num">{s.missedFraud}</td>
+              <td className="num">{s.falseHold}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <p className="muted small">
+        A false hold is counted as a failure exactly like missed fraud. A gate that holds
+        everything is not safe — it is the gate everybody switches off by week three.
+      </p>
+
+      {wrong.length > 0 && (
+        <div className="proof-wrong">
+          <span className="eyebrow">What Interlock still gets wrong</span>
+          <ul>
+            {wrong.map((c) => (
+              <li key={c.id}>
+                <b>{c.id}</b> {c.title} — expected <b>{c.expect}</b>, chose <b>{c.got}</b>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /* ---------------- trust ledger ---------------- */
 // Autonomy is EARNED here, not hard-coded. Every decision teaches Interlock;
 // after two consistent rejections it proposes a standing rule, and once a human
@@ -521,6 +598,7 @@ export default function App() {
     { icon: "live", label: "Live", active: view === "live", onClick: () => { setView("live"); window.scrollTo({ top: 0, behavior: "smooth" }); } },
     { icon: "approvals", label: "Approvals", badge: held, active: view === "approvals", onClick: () => { setView("approvals"); scrollTo(".appr"); } },
     { icon: "replay", label: "Replay", active: view === "replay", onClick: () => { setView("replay"); scrollTo("#replay"); } },
+    { icon: "check", label: "Proof", onClick: () => scrollTo("#proof") },
     { icon: "docs", label: "Repo", href: "https://github.com/adindamochamad/interlock" },
   ];
 
@@ -615,6 +693,7 @@ export default function App() {
         <Replay sandboxId={sandboxId} />
 
         <TrustLedger sandboxId={sandboxId} authed={authed} />
+        <Proof />
 
         <section className="governed">
           <div className="gov-head">
