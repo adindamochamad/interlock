@@ -62,7 +62,7 @@ not in the UI.
 
 | | |
 |---|---|
-| Live app | https://adindamochamad.github.io/interlock/ |
+| Live app | https://harmless-goat-127.convex.site |
 | Repo | https://github.com/adindamochamad/interlock |
 | Build log | https://github.com/adindamochamad/interlock/blob/main/hackathon.md |
 | Demo video (96s) | https://github.com/adindamochamad/interlock/blob/main/demo/video/interlock-demo.mp4 |
@@ -85,6 +85,11 @@ Four partners, each load-bearing. Remove any one and a feature stops working.
   runs under a **$0.05** ceiling with the receipt logged.
 - **Mastra + Anthropic Claude** — the live agent (`claude-sonnet-5-6`) with real
   tools via `createTool`, running in a Convex Node action. Claude decides to ask.
+- **Sentry** — the gate reports its own failures. Two `catch` blocks used to
+  swallow a dead API key silently. The DSN is served by the backend, not
+  bundled, so the SDK loads only when configured; reports are scrubbed in the
+  browser first (`src/lib/scrub.ts`, 7 tests); each agent run is a transaction
+  with a span per step carrying the browser's trace id (`convex/lib/sentry.ts`).
 
 ## How to test it in 60 seconds (for judges, no signup)
 
@@ -105,8 +110,13 @@ deterministically, side by side with an unguarded agent that wires the money.
 - The live URL is served by a Convex **production** deployment
   (`harmless-goat-127`), not a dev one.
 
-- 33 automated tests (`npm test`, convex-test) covering authorization, the
-  trust ledger, and Replay — including that one visitor's data never reaches
+- **The gate is scored, not asserted.** 20 payment batches with their answers
+  committed to git *before* the rule being scored existed: Interlock **18/20**,
+  believing the agent's own risk rating 7/20, a $10,000 threshold 10/20. False
+  holds count as failures alongside missed fraud, and the two cases Interlock
+  still gets wrong are named in the Proof panel.
+- 50 automated tests (`npm test`, convex-test) covering authorization, the
+  trust ledger, Replay, report scrubbing, and the trap set — including that one visitor's data never reaches
   another's browser. CI runs lint + tests + build on every push.
 - Per-visitor sandboxes: two judges opening the URL at once never collide, and
   one visitor's Reset cannot wipe a run another is watching.

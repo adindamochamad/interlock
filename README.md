@@ -45,8 +45,15 @@ all stream in realtime.
   is gated behind WorkOS sign-in and Convex validates the WorkOS access token
   **server-side** (`convex/auth.config.ts`), so only a verified approver can
   release or stop the agent — the client can't spoof it.
-- **Treg** / **Mastra** — real gated tool execution and the agent loop
-  (in progress).
+- **[Treg](https://treg.to)** — governed external execution. The agent requests a
+  real third-party call through the Treg Convex component; Interlock holds it,
+  and on release it runs under a **$0.05** ceiling with the receipt logged.
+- **[Mastra](https://mastra.ai)** — the live agent itself: a Mastra `Agent`
+  running Anthropic Claude with real tools via `createTool`, inside a Convex
+  Node action (`convex/agent.ts`). Claude decides to ask.
+- **[Sentry](https://sentry.io)** — the gate reports its own failures. Browser
+  errors go through `src/lib/scrub.ts` first; each agent run is a transaction
+  with a span per step, carrying the browser's trace id (`convex/lib/sentry.ts`).
 
 ## Run locally
 
