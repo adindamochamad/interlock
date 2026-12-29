@@ -1,0 +1,83 @@
+# What is faked
+
+Interlock is a hackathon build. This page lists every place where it stands in
+for something real, so you do not have to find out by poking at it. If you spot
+something that belongs on this list and is not here, that is a bug in this page
+and worth telling us about.
+
+The short version: **the gate, the authorization, the agent and the measurement
+are real. The money and the vendors are not.**
+
+---
+
+## Real
+
+| Thing | Why you can trust it |
+|---|---|
+| **The agent's reasoning** | A real Anthropic Claude model (`claude-sonnet-5-6`) running through Mastra inside a Convex Node action. It reads the invoices, finds the fraudulent one itself, and decides to route the payment to a human. Nothing about the LIVE path is scripted (`convex/agent.ts`). |
+| **The authorization** | Convex validates the WorkOS access token server-side; org scope and role are read from that token, not from the client. A guest can reject; only a verified approver can release real spend (`convex/auth.config.ts`, `convex/proposals.ts`, `tests/authz.test.ts`). |
+| **The realtime** | Convex reactive queries. Two browsers watching the same run see the same state with no polling and no refresh. |
+| **The Treg call** | When an approver releases it, a genuine third-party API call runs through the Treg Convex component under a $0.05 ceiling, and the receipt is logged. |
+| **The measurement** | The 18/20 in the Proof panel is computed at page load from `convex/lib/trapSet.ts` and `convex/lib/verdict.ts`. It is not a stored number and not written into the UI. Run `npx convex run proof:score` and you get the same thing. |
+| **The error reporting** | Real Sentry, when a DSN is configured. With no DSN the SDK is never downloaded and `__interlockTestReport()` honestly returns `false`. |
+
+## Faked, and how
+
+### The invoices are fixtures
+`SCAN` in `convex/agent.ts` is a hand-written set of 14 overdue invoices. No
+accounting system is connected and no bank exists. The *fraud signals* are the
+real ones — a bank account changed days before the request, a lookalike sender
+domain, an amount far above that vendor's history — but the records themselves
+were written for this demo.
+
+### No money ever moves
+`bank.payments.send` does not exist. Approving a payment marks the proposal
+approved and records the branch; it never contacts a payment processor. The one
+path that spends anything real is the Treg tool call, which is capped at $0.05
+and requires a signed-in approver.
+
+### "Disaster averted" is computed, not scripted
+The outcome line is derived from the proposal's own fields at write time, not a
+hardcoded sentence. But the *stakes* it quotes ($83,900, 14 invoices) come from
+the fixture data above, so the number is real arithmetic over invented inputs.
+
+### The trap set is 20 cases, not a dataset
+Twenty hand-written batches is enough to separate three deciders and expose the
+rule's blind spots. It is **not** enough to claim a generalisable accuracy
+figure, and the labels are one person's judgement of what a finance team would
+want — a real evaluation would need several annotators and hundreds of cases
+drawn from production traffic. Treat 18/20 as "this rule beats these two
+baselines on these cases", not as a hit rate.
+
+The evaluator was also written against this set. The labels were committed
+first (`4425ac2`, before `convex/lib/verdict.ts` existed) and two cases are
+still scored wrong on purpose, but a set this small cannot rule out that the
+thresholds were tuned to it.
+
+### The narration in the demo video is text-to-speech
+Not a human recording.
+
+### The video is from an earlier build
+`demo/video/interlock-demo.mp4` was cut on 27 December and predates Convex
+static hosting, Sentry and the Proof panel. The live URL is ahead of it.
+
+### WorkOS roles are set in the WorkOS dashboard
+There is no in-app screen for assigning `approver` or `admin`. The app reads
+the role from the token; it cannot change it.
+
+---
+
+## What it cannot do yet
+
+- **It cannot see history.** Interlock scores each batch on its own, so it
+  misses a duplicate of an invoice that was already paid (trap case T10). A
+  real deployment would diff against paid invoices.
+- **It holds legitimate rebrands.** A vendor who genuinely changes domain is
+  treated as a mismatch (trap case T13). The fix is a confirmed-domain-change
+  record, which is exactly the kind of state a human decision should be able to
+  write back.
+- **One scenario.** Accounts payable only. The gate is general; the demo is not.
+- **No multi-approver quorum.** One human decides. Two-of-three with live
+  presence is the obvious next step and is not built.
+- **The standing rules are coarse.** A rule matches on tool plus an affected-count
+  threshold, not on the fraud signals that triggered it.
