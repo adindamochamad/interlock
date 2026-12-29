@@ -19,7 +19,7 @@ are real. The money and the vendors are not.**
 | **The realtime** | Convex reactive queries. Two browsers watching the same run see the same state with no polling and no refresh. |
 | **The Treg call** | When an approver releases it, a genuine third-party API call runs through the Treg Convex component under a $0.05 ceiling, and the receipt is logged. |
 | **The measurement** | The 18/20 in the Proof panel is computed at page load from `convex/lib/trapSet.ts` and `convex/lib/verdict.ts`. It is not a stored number and not written into the UI. Run `npx convex run proof:score` and you get the same thing. |
-| **The error reporting** | Real Sentry, when a DSN is configured. With no DSN the SDK is never downloaded and `__interlockTestReport()` honestly returns `false`. |
+| **The error reporting** | Real Sentry, live on the deployed site (org `adindacq`, project `interlock`). Browser errors arrive as issues; each agent run arrives as a transaction whose spans Sentry labels as AI agent operations. With no DSN the SDK is never downloaded and `__interlockTestReport()` honestly returns `false`. |
 
 ## Faked, and how
 

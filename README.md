@@ -115,7 +115,7 @@ it ever reaches zero, suspect the trap set was bent to fit the rule.
 | The gate beats trusting the agent | 18/20 vs 7/20 on pre-committed labels (`tests/proof.test.ts`) |
 | Reports never carry identity | 7 tests scrub emails, JWTs, auth codes, click crumbs (`tests/scrub.test.ts`) |
 | A client cannot grant itself approval | 10 tests: unauthenticated, cross-org and non-approver `decide` all refused (`tests/authz.test.ts`) |
-| The gate's latency is real, not estimated | Measured in the Convex action and sent to Sentry as spans (`convex/lib/sentry.ts`) |
+| The gate's latency is real, not estimated | Measured in the Convex action and sent to Sentry as spans. A recorded run: `agent.startRun` 7.86s, `gen_ai.invoke_agent` 7.40s, `gen_ai.execute_tool` 361ms (`convex/lib/sentry.ts`) |
 | The site is Convex, not a web host | Served from `*.convex.site` by the static-hosting component |
 
 ---

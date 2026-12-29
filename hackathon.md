@@ -31,6 +31,25 @@
 
 ## Log
 
+### 2026-12-29 - Sentry is live, and the agent spans came back labelled as AI operations
+`SENTRY_DSN` is now set on both deployments (org `adindacq`, project `interlock`, **US** region — Iowa; the choice is permanent and there was no EU-residency driver for fixture invoice data that is scrubbed of identity before it leaves the browser anyway).
+
+Verified end to end rather than assumed, in this order:
+
+1. **Browser.** Before the DSN existed the deployed page fetched **0** Sentry resources and `window.__interlockTestReport()` honestly returned `false`. With it set, the 163 kB chunk downloads, the function returns `true`, a request goes to `/api/4512684869484544/envelope/`, and the event arrives as **INTERLOCK-1 "Interlock test error (sent on purpose)"**.
+2. **Envelope format, independently.** Before trusting the silent server path, both envelope types were posted straight at the ingest endpoint from a terminal: `event` and `transaction` each returned **HTTP 200** with an event id. That ruled the format in before anything was blamed on Convex.
+3. **The Convex action.** One live agent run produced a real transaction with its spans intact:
+
+```
+agent.startRun                                   ai.agent.run          7.86s
+  anthropic/claude-sonnet-5-6                    gen_ai.invoke_agent   7.40s
+  scan_invoices                                  gen_ai.execute_tool   361ms
+```
+
+Sentry displays those two child spans as **"Generative AI agent operation"** and **"Generative AI model operation"** on its own — the `gen_ai.*` op names match Sentry's AI-agent monitoring convention, so the run shows up as an agent trace rather than as anonymous custom spans. The gate's latency is now measured by the same clock Replay quotes to the user.
+
+A diagnostic worth recording: the Traces view looked **empty** at first and the temptation was to assume the action's `fetch` had failed silently. It had not — the default 14-day window simply had not indexed yet. Narrowing to `statsPeriod=1h` showed all three spans. Checking what was actually served beat believing the first empty screen.
+
 ### 2026-12-29 - WorkOS sign-in was never actually reachable, on either URL
 Registering the new origin turned up something worse than the missing entry. `@workos-inc/authkit-react` is a **client-only** integration, so the browser talks to the WorkOS API directly and the app's origin has to be on the CORS allowlist. That allowlist read **`None`** — it had never been set. The redirect URIs were configured for GitHub Pages, which is why this looked fine, but the browser call underneath would have been blocked at every origin we have ever shipped. The 2026-12-23 entry below notes "allow the origin for CORS" as remaining work; it stayed remaining.
 
