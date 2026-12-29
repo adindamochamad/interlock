@@ -8,10 +8,13 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "host:dev": "static-hosting upload --build",
+    "deploy": "static-hosting deploy"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.128",
+    "@convex-dev/static-hosting": "^0.2.2",
     "@listeningkit/treg": "^0.1.4",
     "@mastra/core": "^1.91.0",
     "@workos-inc/authkit-react": "^0.16.3",

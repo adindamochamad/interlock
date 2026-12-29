@@ -65,5 +65,6 @@ export declare const internal: FilterApi<
 >;
 
 export declare const components: {
+  staticHosting: import("@convex-dev/static-hosting/_generated/component.js").ComponentApi<"staticHosting">;
   treg: import("@listeningkit/treg/_generated/component.js").ComponentApi<"treg">;
 };

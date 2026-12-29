@@ -1,11 +1,11 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// The production bundle is served from GitHub Pages at
-// https://adindamochamad.github.io/interlock/, so the build MUST be based at
-// /interlock/ or every asset 404s. Pinned here (not passed on the CLI) so a
-// plain `npm run build` can never deploy a broken site again.
-export default defineConfig(({ command }) => ({
-  base: command === 'build' ? '/interlock/' : '/',
+// The site is served by Convex itself, from the static-hosting component, at
+// the root of https://<deployment>.convex.site — so the build is based at '/'.
+// It used to be based at '/interlock/' for GitHub Pages; that sub-path is gone
+// along with the third-party host, and the backend now serves its own frontend.
+export default defineConfig({
+  base: '/',
   plugins: [react()],
-}))
+})

@@ -1,14 +1,33 @@
 import { defineApp } from "convex/server";
 import { v } from "convex/values";
 import treg from "@listeningkit/treg/convex.config";
+import staticHosting from "@convex-dev/static-hosting/convex.config";
+
+// The secrets this backend may read. Values live only in the Convex deployment
+// (`npx convex env set`), never in this repository. Every key is optional so a
+// fresh clone still deploys and runs: a feature without its key says it is off
+// rather than crashing, which is what lets a reviewer run this themselves.
+const app = defineApp({
+  // Interlock has no HTTP routes of its own today. If it gets any they live
+  // under /api, so that the site itself can own the root address.
+  httpPrefix: "/api",
+  env: {
+    /** Governed external execution under a spend ceiling (Treg). */
+    TREG_TOKEN: v.optional(v.string()),
+    /** The live agent's model (Anthropic Claude, via Mastra). */
+    ANTHROPIC_API_KEY: v.optional(v.string()),
+    /** AuthKit client id (WorkOS). Public by design, not a secret. */
+    WORKOS_CLIENT_ID: v.optional(v.string()),
+  },
+});
+
+// Convex serves the built site at https://<deployment>.convex.site, so the
+// pages and the backend are one deployment with no third-party web host.
+app.use(staticHosting, { httpPrefix: "/" });
 
 // Register the official treg.to Convex component. Components are isolated from
 // the app's environment, so the deployment's TREG_TOKEN must be bound into the
 // component here. It exposes spend-capped tool execution + an audit ledger.
-const app = defineApp({
-  env: {
-    TREG_TOKEN: v.optional(v.string()),
-  },
-});
 app.use(treg, { env: { TREG_TOKEN: app.env.TREG_TOKEN } });
+
 export default app;
