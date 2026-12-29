@@ -61,6 +61,20 @@ Not a human recording.
 `demo/video/interlock-demo.mp4` was cut on 27 December and predates Convex
 static hosting, Sentry and the Proof panel. The live URL is ahead of it.
 
+### A second "reviewer" in the demo is a second browser session, not a second person
+The two-person approval demo gives each browser TAB its own `reviewerId`
+(sessionStorage), and shares the sandbox through `?s=<id>`. Open the invite
+link in another window and you really are a second reviewer casting a second
+vote against the same proposal — the votes, the presence and the release are
+all real, and the second tab sees the first one's vote without refreshing.
+
+What it does not prove is that two different *people* voted. One person with
+two windows satisfies it. That is a deliberate trade: the alternative is
+putting the feature behind a signup wall, where no reviewer would ever see it.
+Inside a real WorkOS organization `reviewerId` is the verified token subject,
+and `convex/quorum.ts` refuses open voting anywhere except the demo sandbox —
+so the weaker identity never reaches a real org.
+
 ### The demo video's narration is synthetic speech
 The voiceover is TTS, not a human read. The words are ours and the footage is
 real, but the voice is generated.
