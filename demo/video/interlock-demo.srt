@@ -155,14 +155,30 @@ It wrongly holds a vendor who really did rebrand.
 Twenty hand-labelled cases is not a generalisable accuracy claim.
 
 40
-00:01:52,533 --> 00:01:56,462
-Convex, WorkOS, Treg, Mastra and Sentry.
+00:01:52,533 --> 00:01:54,933
+A release this size needs two people.
 
 41
-00:01:56,522 --> 00:01:59,154
-Autonomy you can take back.
+00:01:54,993 --> 00:01:58,191
+One approver in this window, a second in another,
 
 42
-00:01:59,214 --> 00:02:00,849
+00:01:58,251 --> 00:02:01,782
+each watching the other's vote land without a refresh.
+
+43
+00:02:01,842 --> 00:02:04,641
+No account, and no socket code in the repo.
+
+44
+00:02:04,800 --> 00:02:08,729
+Convex, WorkOS, Treg, Mastra and Sentry.
+
+45
+00:02:08,789 --> 00:02:11,421
+Autonomy you can take back.
+
+46
+00:02:11,481 --> 00:02:13,116
 And now, measure.
 

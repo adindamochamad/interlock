@@ -4,7 +4,7 @@
 - **Event:** Build Break
 - **What it does:** Realtime control plane that pauses an autonomous AI agent before a risky tool call (wiring money, deleting production) until a human approves it — then **shows what the other choice would have cost** (Replay stores both branches of every decision, including what the interruption itself cost in human seconds) and **learns from the decision**: two consistent rejections and Interlock proposes a standing rule, which a human confirms once so the agent is stopped up front and nobody is interrupted again. Autonomy is earned and revocable, not hard-coded.
 - **Live app:** https://harmless-goat-127.convex.site (served by Convex itself, via the static-hosting component)
-- **Demo video:** `demo/video/interlock-demo.mp4` (121s, 1080p30, burnt-in subtitles; transcript at `demo/video/interlock-demo.srt`) — opens with an animated diagram of how the system works, then shows it running: every app shot is real footage captured from the deployed URL, signed out, including the live Claude run that caught the invoice fraud, the Replay diff, the ledger learning a rule that then blocks the next run with nobody asked, the Proof scoreboard scoring 18/20 against 7/20 for trusting the agent, and the two cases Interlock still gets wrong
+- **Demo video:** `demo/video/interlock-demo.mp4` (133s, 1080p30, burnt-in subtitles; transcript at `demo/video/interlock-demo.srt`) — opens with an animated diagram of how the system works, then shows it running: every app shot is real footage captured from the deployed URL, signed out, including the live Claude run that caught the invoice fraud, the Replay diff, the ledger learning a rule that then blocks the next run with nobody asked, the Proof scoreboard scoring 18/20 against 7/20 for trusting the agent, the two cases Interlock still gets wrong, and two reviewer windows side by side reaching quorum in real time
 - **Repo:** https://github.com/adindamochamad/interlock
 - **Frontend:** Convex static hosting (`@convex-dev/static-hosting`), Vite + React 19 — no third-party web host
 - **Convex deployment:** https://harmless-goat-127.convex.cloud (**production**; the live URL is served by it)
@@ -32,6 +32,22 @@
 - **Proof (the gate is scored, not asserted):** `convex/lib/trapSet.ts` holds 20 payment batches whose answers were committed **before** the evaluator existed; `convex/lib/verdict.ts` decides from verifiable fields only and never from the model's self-reported risk, which is reachable by whoever wrote the invoice. Interlock scores **18/20** against **7/20** for believing the agent's own rating and **10/20** for a $10,000 threshold, with false holds counted as failures alongside missed fraud. The two cases Interlock still gets wrong are listed in the UI (`convex/lib/score.ts`, `convex/proof.ts`, `tests/proof.test.ts`, `src/App.tsx`)
 
 ## Log
+
+### 2026-12-30 - the video now shows the quorum, because a criterion you only touch is a criterion you lose
+Yesterday's cut was finished before quorum existed, so the submission's most Convex-specific feature appeared nowhere in the artefact a judge watches. The gap was not "the video is stale" — it was that the contest's central criterion, **realtime**, was something the video *mentioned* and never *proved*.
+
+Spliced a 12.8s scene in before the closing card rather than re-cutting: 121s → **133s**.
+
+**The shot had to be structurally honest, not just convincing.** Two reviewer windows side by side is exactly the kind of thing that is easy to fake by recording twice and editing the takes to look synchronised. Instead one capture loop grabbed a frame from *each* attached CDP session per tick, and `editing/compose_quorum.py` pairs frame `qA[i]` with `qB[i]`. The simultaneity is a property of how it was recorded, so the claim survives someone checking.
+
+76 paired frames, zero dropped ticks, 8.36 fps per window. What is on screen: both windows at `0 of 2`, then the left votes and **both** move to `1 of 2`, then the right votes and the proposal releases — with the audit line visible reading `Approved by Reviewer Wren + Reviewer Otter (quorum 2/2)`.
+
+Two mistakes caught on the way, both mine:
+
+- The first take recorded window A at **780x437** while B was 1280x720. `Emulation.setDeviceMetricsOverride` applies per *session*, and setting it on the active tab is silently discarded when another tab opens. Re-shot with metrics sent to each session id.
+- The first capture loop died mid-take on a daemon timeout. Wrapping each grab so one stalled frame costs one frame instead of the whole run fixed it — the second take dropped nothing.
+
+QC on the new cut: 133.47s, 1080p30, no dead frames, no audio holes, peak -1.0 dB, caption composite SSIM **0.989**.
 
 ### 2026-12-30 - two people have to agree, and everyone watching sees it happen
 The one thing Convex does that is genuinely hard to replicate, and the thing this app had not yet used: **multiplayer**. A payment big enough to matter now needs a second approver, and every open browser watches the votes land live.
