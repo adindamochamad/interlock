@@ -31,6 +31,18 @@
 
 ## Log
 
+### 2026-12-29 - WorkOS sign-in was never actually reachable, on either URL
+Registering the new origin turned up something worse than the missing entry. `@workos-inc/authkit-react` is a **client-only** integration, so the browser talks to the WorkOS API directly and the app's origin has to be on the CORS allowlist. That allowlist read **`None`** — it had never been set. The redirect URIs were configured for GitHub Pages, which is why this looked fine, but the browser call underneath would have been blocked at every origin we have ever shipped. The 2026-12-23 entry below notes "allow the origin for CORS" as remaining work; it stayed remaining.
+
+Fixed in the WorkOS dashboard (`app_01MAHT70DZN7X7XVFRNNBWM42J`, Staging):
+- **Redirect URIs** and **Sign-out URIs** both gained `https://harmless-goat-127.convex.site/`. The GitHub Pages entries were kept, not replaced, because the Week 2 submission still points there while it is being judged.
+- **CORS allowed web origins** now lists `https://harmless-goat-127.convex.site` *and* `https://adindamochamad.github.io` — so this also repairs sign-in on the Week 2 entry.
+- Sign-in methods confirmed live: Email + Password enabled, Enterprise SSO enabled.
+
+Verified end to end on the deployed site: clicking **Sign in · WorkOS** now lands on `abundant-comfort-77-staging.authkit.app` with `redirect_uri=https%3A%2F%2Fharmless-goat-127.convex.site%2F` accepted, where it would previously have been rejected. Credentials were not entered — an agent has none and should never type one.
+
+Worth stating plainly: **the guest path never depended on any of this**, which is why the gate, Replay and the trust ledger all demonstrated correctly to reviewers regardless. Sign-in only gates releasing real metered spend.
+
 ### 2026-12-29 - scored the gate against answers committed before the rule existed
 50 tests now, but the point of this change is that the previous 33 proved our code paths run and never proved the gate is **right**. `convex/lib/trapSet.ts` holds 20 payment batches whose answers were fixed in advance, and it was committed **alone, in `4425ac2`, before `convex/lib/verdict.ts` existed** — `git log --follow` on the two files is the evidence, because a benchmark whose answers were written after seeing the score is decoration.
 
