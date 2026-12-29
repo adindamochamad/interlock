@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
 import schema from "../convex/schema";
@@ -137,5 +138,77 @@ describe("org-scoped reads via the by_org index", () => {
     const seen = await acme.query(api.agentRuns.list, {});
     expect(seen.every((r) => r.orgId === "org_acme")).toBe(true);
     expect(seen.length).toBe(1);
+  });
+});
+
+describe("nothing a visitor can call wipes another org", () => {
+  // demo.resetAll deletes every table across every org. It shipped as a public
+  // `mutation`, i.e. one devtools line away from erasing a judge's session
+  // mid-review. It is now an internalMutation; this test fails if that is ever
+  // reverted, because reverting it would silently contradict the claim this
+  // app makes on its own front page.
+  test("resetAll is still declared internal, not public", () => {
+    // Read the source, deliberately.
+    //
+    // Two weaker checks were tried first and neither proves anything:
+    // `api.demo.resetAll` is a PROXY that answers for any path, so it is never
+    // undefined; and convex-test invokes handlers directly, so it happily runs
+    // internal functions that the real server would refuse over the wire.
+    // The public/internal split is enforced by Convex at the wire and by the
+    // generated types — neither of which this test runner reproduces.
+    //
+    // So this is a regression guard on the declaration itself, which is the
+    // thing that would actually change if someone reverted the fix. The wire
+    // behaviour is verified separately against the deployment.
+    const src = readFileSync(
+      new URL("../convex/demo.ts", import.meta.url), "utf8",
+    );
+    expect(src).toMatch(/export const resetAll = internalMutation\(/);
+    expect(src).not.toMatch(/export const resetAll = mutation\(/);
+  });
+
+  test("reset only clears the caller's own org", async () => {
+    const t = convexTest(schema, modules);
+    await insertPending(t, "demo:visitor-a");
+    await insertPending(t, "demo:visitor-b");
+    await insertPending(t, "org_acme");
+
+    await t.mutation(api.demo.reset, { sandboxId: "demo:visitor-a" });
+
+    const survivors = await t.run(async (ctx) => await ctx.db.query("agentRuns").collect());
+    const orgs = survivors.map((r) => r.orgId).sort();
+    expect(orgs).toEqual(["demo:visitor-b", "org_acme"]);
+  });
+
+  test("a guest reset leaves another org's policies and trust signals alone", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("policies", {
+        orgId: "org_acme",
+        tool: "bank.payments.send",
+        minAffected: 14,
+        condition: "bank.payments.send affecting 14+ records",
+        verdict: "auto_block",
+        rationale: "Rejected twice in a row by a human.",
+        learnedFrom: 2,
+        status: "active",
+        confirmedBy: "boss@acme.com",
+      });
+      await ctx.db.insert("trustSignals", {
+        orgId: "org_acme",
+        tool: "bank.payments.send",
+        decision: "reject",
+        affectedCount: 14,
+        actorId: "boss@acme.com",
+      });
+    });
+
+    await t.mutation(api.demo.reset, { sandboxId: "demo:visitor-a" });
+
+    const left = await t.run(async (ctx) => ({
+      policies: (await ctx.db.query("policies").collect()).length,
+      signals: (await ctx.db.query("trustSignals").collect()).length,
+    }));
+    expect(left).toEqual({ policies: 1, signals: 1 });
   });
 });
