@@ -65,7 +65,7 @@ not in the UI.
 | Live app | https://harmless-goat-127.convex.site |
 | Repo | https://github.com/adindamochamad/interlock |
 | Build log | https://github.com/adindamochamad/interlock/blob/main/hackathon.md |
-| Demo video (96s) | https://github.com/adindamochamad/interlock/blob/main/demo/video/interlock-demo.mp4 |
+| Demo video (121s) | https://github.com/adindamochamad/interlock/blob/main/demo/video/interlock-demo.mp4 |
 | Transcript | https://github.com/adindamochamad/interlock/blob/main/demo/video/interlock-demo.srt |
 
 ## Partner stack — what each one actually does

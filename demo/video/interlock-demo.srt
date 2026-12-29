@@ -1,104 +1,168 @@
 1
-00:00:00,400 --> 00:00:02,717
+00:00:00,400 --> 00:00:02,543
 Give an AI agent a payment button,
 
 2
-00:00:02,777 --> 00:00:05,932
+00:00:02,603 --> 00:00:05,524
 and sooner or later it pays the wrong invoice.
 
 3
-00:00:06,100 --> 00:00:08,000
-Here is the whole thing.
+00:00:05,667 --> 00:00:07,729
+So you add a human approval step.
 
 4
-00:00:08,060 --> 00:00:10,777
-The agent decides what to do next.
+00:00:07,789 --> 00:00:09,915
+But look at what that step trusts:
 
 5
-00:00:10,837 --> 00:00:15,760
-But every risky action stops at a gate, and nothing runs yet.
+00:00:09,975 --> 00:00:13,066
+the agent, reporting how risky its own action is,
 
 6
-00:00:16,100 --> 00:00:17,690
-A person answers it.
+00:00:13,126 --> 00:00:15,831
+from an invoice written by whoever sent it.
 
 7
-00:00:17,750 --> 00:00:20,906
-WorkOS checks they are even allowed to.
+00:00:16,000 --> 00:00:21,001
+Interlock is a gate that does not take the agent's word for it.
 
 8
-00:00:20,966 --> 00:00:26,350
-Only on a yes does Treg really run the tool, capped at five cents.
+00:00:21,061 --> 00:00:22,528
+The model proposes.
 
 9
-00:00:26,410 --> 00:00:29,072
-And every answer gets remembered.
+00:00:22,588 --> 00:00:23,572
+Code decides.
 
 10
-00:00:29,400 --> 00:00:33,672
-This agent has fourteen overdue invoices to pay.
+00:00:23,833 --> 00:00:25,607
+This is the deployed app.
 
 11
-00:00:33,732 --> 00:00:36,018
-That is literally its job.
+00:00:25,667 --> 00:00:30,376
+An accounts-payable agent has fourteen overdue invoices to clear.
 
 12
-00:00:36,078 --> 00:00:38,004
-One of them is a fake.
+00:00:30,436 --> 00:00:32,797
+Paying them is literally its job.
 
 13
-00:00:38,300 --> 00:00:43,136
-Interlock catches the agent right before it acts, and asks a person.
+00:00:32,967 --> 00:00:35,923
+One of them is fraud, and Claude finds it on its own:
 
 14
-00:00:43,400 --> 00:00:45,807
-That is Claude, running for real.
+00:00:35,983 --> 00:00:38,199
+the bank account changed three days ago,
 
 15
-00:00:45,867 --> 00:00:50,591
-It caught the invoice whose bank account changed three days ago.
+00:00:38,259 --> 00:00:40,190
+the sender's domain is a lookalike,
 
 16
-00:00:50,651 --> 00:00:54,404
-Sixty-one thousand dollars, to a lookalike address.
+00:00:40,250 --> 00:00:43,035
+and the amount is eight times this vendor's usual.
 
 17
-00:00:54,700 --> 00:00:58,792
-One click. The money stays where it is.
+00:00:43,200 --> 00:00:44,205
+It never pays.
 
 18
-00:00:59,100 --> 00:01:01,109
-And it keeps both outcomes.
+00:00:44,265 --> 00:00:49,000
+The tool call becomes a proposal, and the run stops on a human.
 
 19
-00:01:01,169 --> 00:01:05,400
-What you stopped, and what the gate cost you in seconds.
+00:00:49,060 --> 00:00:52,044
+No account needed to reject it yourself.
 
 20
-00:01:05,800 --> 00:01:09,628
-But a gate that only ever asks turns you into a button.
+00:00:52,200 --> 00:00:54,371
+Rejecting proves nothing on its own.
 
 21
-00:01:09,900 --> 00:01:12,742
-So Interlock watches what you decide.
+00:00:54,431 --> 00:00:56,787
+So every decision stores both branches:
 
 22
-00:01:12,802 --> 00:01:17,448
-Reject the same action twice, and it drafts the rule itself.
+00:00:56,847 --> 00:00:59,142
+what the other choice would have cost,
 
 23
-00:01:17,700 --> 00:01:19,214
-You confirm it once.
+00:00:59,202 --> 00:01:01,496
+and the seconds the interruption took.
 
 24
-00:01:19,274 --> 00:01:24,960
-From then on, the agent is stopped up front, and nobody gets interrupted.
+00:01:01,556 --> 00:01:05,028
+Pricing the gate is what stops people rubber-stamping it.
 
 25
-00:01:27,100 --> 00:01:31,168
-Four partners, and every one of them does real work here.
+00:01:05,200 --> 00:01:09,444
+Reject the same thing twice and Interlock drafts a standing rule.
 
 26
-00:01:31,400 --> 00:01:35,660
-Interlock. Autonomy you can take back.
+00:01:09,504 --> 00:01:13,020
+Confirm it, and the next identical request is stopped,
+
+27
+00:01:13,080 --> 00:01:14,212
+with nobody asked.
+
+28
+00:01:14,400 --> 00:01:16,264
+Then the part most demos skip.
+
+29
+00:01:16,324 --> 00:01:19,470
+We scored the gate against twenty payment batches,
+
+30
+00:01:19,530 --> 00:01:22,164
+whose answers were committed to git first.
+
+31
+00:01:22,333 --> 00:01:25,907
+Trusting the agent's own rating gets seven out of twenty.
+
+32
+00:01:25,967 --> 00:01:28,393
+A ten thousand dollar ceiling gets ten.
+
+33
+00:01:28,453 --> 00:01:31,262
+Reading only verifiable fields gets eighteen.
+
+34
+00:01:31,322 --> 00:01:34,514
+And false holds count against it like missed fraud,
+
+35
+00:01:34,574 --> 00:01:38,785
+because a gate that stops everything is the gate people switch off.
+
+36
+00:01:38,933 --> 00:01:42,030
+It is not perfect, and it says so on screen.
+
+37
+00:01:42,090 --> 00:01:44,182
+It misses a duplicate invoice.
+
+38
+00:01:44,242 --> 00:01:47,698
+It wrongly holds a vendor who really did rebrand.
+
+39
+00:01:47,758 --> 00:01:52,361
+Twenty hand-labelled cases is not a generalisable accuracy claim.
+
+40
+00:01:52,533 --> 00:01:56,462
+Convex, WorkOS, Treg, Mastra and Sentry.
+
+41
+00:01:56,522 --> 00:01:59,154
+Autonomy you can take back.
+
+42
+00:01:59,214 --> 00:02:00,849
+And now, measure.
 

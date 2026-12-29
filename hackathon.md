@@ -4,7 +4,7 @@
 - **Event:** Build Break
 - **What it does:** Realtime control plane that pauses an autonomous AI agent before a risky tool call (wiring money, deleting production) until a human approves it — then **shows what the other choice would have cost** (Replay stores both branches of every decision, including what the interruption itself cost in human seconds) and **learns from the decision**: two consistent rejections and Interlock proposes a standing rule, which a human confirms once so the agent is stopped up front and nobody is interrupted again. Autonomy is earned and revocable, not hard-coded.
 - **Live app:** https://harmless-goat-127.convex.site (served by Convex itself, via the static-hosting component)
-- **Demo video:** `demo/video/interlock-demo.mp4` (96s, 1080p, burnt-in subtitles; transcript at `demo/video/interlock-demo.srt`) — opens with an animated diagram of how the system works, then shows it running: every app shot is real footage captured from the deployed URL, including the live Claude run that caught the invoice fraud, the Replay diff, and the ledger learning a rule that then blocks the next run with nobody asked
+- **Demo video:** `demo/video/interlock-demo.mp4` (121s, 1080p30, burnt-in subtitles; transcript at `demo/video/interlock-demo.srt`) — opens with an animated diagram of how the system works, then shows it running: every app shot is real footage captured from the deployed URL, signed out, including the live Claude run that caught the invoice fraud, the Replay diff, the ledger learning a rule that then blocks the next run with nobody asked, the Proof scoreboard scoring 18/20 against 7/20 for trusting the agent, and the two cases Interlock still gets wrong
 - **Repo:** https://github.com/adindamochamad/interlock
 - **Frontend:** Convex static hosting (`@convex-dev/static-hosting`), Vite + React 19 — no third-party web host
 - **Convex deployment:** https://harmless-goat-127.convex.cloud (**production**; the live URL is served by it)
@@ -31,6 +31,23 @@
 - **Proof (the gate is scored, not asserted):** `convex/lib/trapSet.ts` holds 20 payment batches whose answers were committed **before** the evaluator existed; `convex/lib/verdict.ts` decides from verifiable fields only and never from the model's self-reported risk, which is reachable by whoever wrote the invoice. Interlock scores **18/20** against **7/20** for believing the agent's own rating and **10/20** for a $10,000 threshold, with false holds counted as failures alongside missed fraud. The two cases Interlock still gets wrong are listed in the UI (`convex/lib/score.ts`, `convex/proof.ts`, `tests/proof.test.ts`, `src/App.tsx`)
 
 ## Log
+
+### 2026-12-29 - the demo video was re-cut, because the old one advertised an app that no longer exists
+The previous cut was filmed on 27 Dec. Since then the app moved to Convex static hosting, gained Sentry, gained the Proof scoreboard and gained the Access panel. A video that shows none of that is worse than no video, so it was re-shot from scratch rather than patched.
+
+**121s, 1080p30, burnt-in subtitles.** Every app shot is real screen capture from the deployed URL, driven signed out as a first-time visitor — including one continuous take of the live Claude run finding the fraud. Nothing is a mockup and no response is fabricated.
+
+What is deliberately *not* filmed: WorkOS sign-in, the Access panel, the Treg metered call, the Sentry dashboard. All four need an account, so a judge cannot reproduce them from the video; they are documented in the README against the code instead. Filming a login would have been easy and would have shown a judge something they cannot check.
+
+Three recording findings, each of which first looked like a product fault:
+
+- `Page.captureScreenshot` defaults to `captureBeyondViewport=true`, re-rasterising the whole scrollable page every frame: **686 ms per frame versus 65 ms** for the viewport alone. That one flag is 1.5 fps versus 15 fps.
+- Capture later collapsed to 1.75 fps again and the Proof panel looked like the cause. It was **seven stale browser tabs**; closing six restored 16.6 fps.
+- `fromSurface=False` was marginally faster but intermittently hung the harness IPC mid-shot, so it was dropped.
+
+And two defects that QC caught before delivery. Captions were being composited as the **entire 1920x1080 composer page**, laying a cream sheet over the lower half of the app — fixed by cropping each asset to the `getBoundingClientRect()` recorded at render time. Worse, the first SSIM check *passed* that bug at 0.998, because it compared the video's caption band against the reference's top-left corner: two patches of background. The honest numbers, from a corrected test with a control, are **0.985 and 0.991 against 0.440**. A measurement that cannot fail proves nothing, which is the same argument this project makes about its own benchmark.
+
+Full methodology, measurements and the scripts that reproduce the cut: `hackathon-production/reports/production-report.md`.
 
 ### 2026-12-29 - approvers are managed in the app now, without taking a WorkOS API key
 `docs/FAKED.md` admitted "there is no in-app screen for assigning roles; you set them in the WorkOS dashboard". That is closed.

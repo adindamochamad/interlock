@@ -61,6 +61,10 @@ Not a human recording.
 `demo/video/interlock-demo.mp4` was cut on 27 December and predates Convex
 static hosting, Sentry and the Proof panel. The live URL is ahead of it.
 
+### The demo video's narration is synthetic speech
+The voiceover is TTS, not a human read. The words are ours and the footage is
+real, but the voice is generated.
+
 ### Approver grants are keyed by email, not by WorkOS user id
 There *is* now an in-app screen (**Access**) where an admin grants or revokes
 `approver`, and those grants really do decide who can act. But they are stored

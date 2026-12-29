@@ -10,7 +10,7 @@ you have already answered.
 [**Open the live app**](https://harmless-goat-127.convex.site) ·
 [Build log](hackathon.md) ·
 [What is faked](docs/FAKED.md) ·
-[Demo video, 96s](demo/video/interlock-demo.mp4)
+[Demo video, 121s](demo/video/interlock-demo.mp4)
 
 Built for [Build Break](https://buildbreak.sh) on
 [Convex](https://convex.dev), [WorkOS](https://workos.com),
