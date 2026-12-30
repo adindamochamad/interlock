@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
 import { useAuth } from "@workos-inc/authkit-react";
 import { api } from "../convex/_generated/api";
@@ -608,6 +608,44 @@ function Access() {
   );
 }
 
+/* ---------------- proof strip ---------------- */
+// The scoreboard below is the strongest thing on this page and it used to sit
+// four clicks away, which meant most reviewers never reached it. This is the
+// headline from it, on the first screen, with the baselines next to the score
+// because a number without a baseline is a boast.
+//
+// Every figure is read from the same `proof.score` query the full table uses —
+// nothing here is written by hand, so the strip cannot start lying when the
+// trap set changes.
+function ProofStrip({ onOpen }: { onOpen: () => void }) {
+  const proof = useQuery(api.proof.score);
+  if (!proof) return null;
+  const mine = proof.scores.find((s) => s.decider === "interlock");
+  const baselines = proof.scores.filter((s) => s.decider !== "interlock");
+  if (!mine) return null;
+
+  return (
+    <button className="proofstrip" onClick={onOpen} title="Jump to the full scoreboard">
+      <span className="ps-tag">Scored, not asserted</span>
+      <span className="ps-score">
+        <b>{mine.correct}</b>
+        <i>/{mine.total}</i>
+      </span>
+      <span className="ps-what">
+        traps caught on answers committed to git <em>before</em> the rule existed
+      </span>
+      <span className="ps-vs">
+        {baselines.map((b) => (
+          <span key={b.decider} className="ps-base">
+            {b.label} <b>{b.correct}/{b.total}</b>
+          </span>
+        ))}
+      </span>
+      <span className="ps-cta">Full scoreboard →</span>
+    </button>
+  );
+}
+
 /* ---------------- proof ---------------- */
 // Every other panel on this page shows the gate working. This one shows how
 // often it is RIGHT, against answers committed to git before the rule that is
@@ -816,7 +854,30 @@ export default function App() {
   const rules = useQuery(api.policies.listByOrg, { sandboxId });
   const rulesActive = rules?.filter((p) => p.status === "active").length ?? 0;
   const start = useMutation(api.demo.startScenario);
+  const stage = useMutation(api.demo.stage);
   const reset = useMutation(api.demo.reset);
+  const [staged, setStaged] = useState(false);
+
+  // Put the decision on screen before the visitor does anything. A judge gets
+  // ~90 seconds per entry; asking them to click and then wait spent all of it
+  // on setup, and an empty dashboard reads as a mock-up however much real code
+  // is behind it.
+  //
+  // Fires at most ONCE per page load (the ref), and only for a visitor whose
+  // sandbox is genuinely empty — `runs.length === 0` here, re-checked
+  // server-side inside the mutation, which also declines when a standing rule
+  // would have blocked the proposal. Guarding with a ref rather than on
+  // `runs.length` is what keeps Reset meaningful: an empty slate the visitor
+  // asked for stays empty instead of silently refilling.
+  const triedStage = useRef(false);
+  useEffect(() => {
+    if (runs === undefined || triedStage.current) return; // still loading, or done
+    triedStage.current = true;
+    if (runs.length > 0) return;
+    void stage({ sandboxId })
+      .then((r) => { if (r?.staged) setStaged(true); })
+      .catch((e) => report(e, { where: "stageOnOpen", sandboxId }));
+  }, [runs, stage, sandboxId]);
   const requestLiveTool = useMutation(api.treg.requestLiveTool);
   const runAgent = useAction(api.agent.startRun);
   const [agentBusy, setAgentBusy] = useState(false);
@@ -919,7 +980,7 @@ export default function App() {
             ) : (
               <button className="btn" disabled={isLoading} onClick={() => signIn()}>Sign in · WorkOS</button>
             )}
-            <button className="btn btn-ghost" onClick={() => reset({ sandboxId })}>Reset</button>
+            <button className="btn btn-ghost" onClick={() => { setStaged(false); void reset({ sandboxId }); }}>Reset</button>
             <button className="btn btn-live" disabled={agentBusy} onClick={launchAgent}>{agentBusy ? "Claude is thinking…" : "⚡ Run LIVE agent"}</button>
             <button className="btn btn-primary" onClick={() => start({ sandboxId })}>+ Run scenario</button>
           </div>
@@ -932,8 +993,16 @@ export default function App() {
           <div className="kpi"><span className="kpi-l">Autonomy granted</span><span className={`kpi-v ${rulesActive ? "green" : ""}`}>{pad2(rulesActive)}</span><span className="kpi-s">standing rules · {clock} UTC</span></div>
         </div>
 
-        {!authed && (
-          <div className="notice"><i className="led led-amber" /><span><b>Demo mode — no account needed.</b> You can run the scenario and reject the risky action right here; your decision is logged as <b>guest</b>. Spending real money still needs a verified WorkOS approver, and real orgs only ever see their own runs — both enforced in Convex.</span></div>
+        <ProofStrip onOpen={() => scrollTo("#proof")} />
+
+        {/* One notice, not two. Each banner above the approval card pushes the
+            money further down the first screen, which is the thing the card is
+            there to show. */}
+        {(!authed || staged) && (
+          <div className="notice"><i className="led led-amber" /><span>
+            {staged && <><b>This run was staged the moment you opened the page</b>, so the decision is in front of you instead of behind a button — same scripted scenario, written to Convex by <code>demo:stage</code>, a real pending proposal you can really reject. <b>Reset</b> gives you an empty slate; <b>Run LIVE agent</b> has a real Claude model reach the same conclusion by itself. </>}
+            {!authed && <><b>No account needed:</b> your decision is logged as <b>guest</b>. Spending real money still needs a verified WorkOS approver, and real orgs only ever see their own runs — both enforced in Convex.</>}
+          </span></div>
         )}
 
         {agentMsg && (
