@@ -121,6 +121,56 @@ export function tally(votes: QuorumVote[], facts: QuorumFacts): Tally {
   };
 }
 
+/**
+ * What to CALL each reviewer, given that two of them may have picked the same
+ * name.
+ *
+ * The display label is chosen client-side from a small pool, so two independent
+ * sessions collide roughly one time in twelve. The identity was never ambiguous
+ * — `reviewerId` is distinct and `tally` has always counted by it — but the
+ * NAME was, and a UI that matches on names then shows the second reviewer the
+ * first one's vote as their own.
+ *
+ * Rules, in order of what they protect:
+ *
+ * 1. **An uncontested name is returned untouched.** The common case must not
+ *    pay for the rare one; "Reviewer Heron · 3f" everywhere would be uglier for
+ *    nobody's benefit.
+ * 2. **When a name IS contested, every holder gets a suffix** — not just the
+ *    later arrivals. Deciding who "owns" the plain name needs an ordering, and
+ *    every ordering available here (vote time, first seen) CHANGES: `vote`
+ *    rewrites `at` when someone changes their mind, which would rename both
+ *    reviewers mid-review. Suffixing everyone depends only on the set of ids.
+ * 3. **The suffix comes from the reviewer's own id**, so a name is stable no
+ *    matter who else joins or leaves. If two ids somehow share those last
+ *    characters, the group falls back to a numbered order so the output is
+ *    unique by construction rather than by luck.
+ */
+export function displayLabels(
+  rows: { reviewerId: string; label: string }[],
+): Map<string, string> {
+  const holders = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if (!holders.has(r.label)) holders.set(r.label, new Set());
+    holders.get(r.label)!.add(r.reviewerId);
+  }
+
+  const out = new Map<string, string>();
+  for (const [label, ids] of holders) {
+    if (ids.size < 2) {
+      for (const id of ids) out.set(id, label);
+      continue;
+    }
+    const sorted = [...ids].sort();
+    const tails = sorted.map((id) => id.slice(-3).toUpperCase());
+    const tailsUnique = new Set(tails).size === tails.length;
+    sorted.forEach((id, i) => {
+      out.set(id, `${label} · ${tailsUnique ? tails[i] : `#${i + 1}`}`);
+    });
+  }
+  return out;
+}
+
 /** Presence entries older than this are treated as gone. */
 export const PRESENCE_TTL_MS = 20_000;
 

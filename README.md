@@ -188,7 +188,7 @@ Register your app's URL under **WorkOS → Redirects**.
 Checks:
 
 ```bash
-npm test     # 101 tests: authorization, role grants, the two-key gate, staging, the trust ledger, Replay, scrubbing, the trap set
+npm test     # 106 tests: authorization, role grants, the two-key gate, label clashes, staging, the trust ledger, Replay, scrubbing, the trap set
 npm run lint
 npm run build
 npx convex run proof:score     # the Proof table, from your own deployment

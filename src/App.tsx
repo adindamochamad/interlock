@@ -141,11 +141,13 @@ const KEY_TURN: Record<string, string | undefined> = {
 };
 
 function TwoKeyGate({
-  required, votes, myLabel,
+  required, votes, myId,
 }: {
   required: number;
-  votes: { label: string; decision: "approve" | "reject" }[];
-  myLabel: string;
+  // `reviewerId`, not the label, decides which cylinder says "(you)". Labels
+  // come from a 12-name pool and two sessions can draw the same one.
+  votes: { reviewerId: string; label: string; decision: "approve" | "reject" }[];
+  myId: string;
 }) {
   const approvals = votes.filter((v) => v.decision === "approve");
   const rejected = votes.some((v) => v.decision === "reject");
@@ -175,7 +177,7 @@ function TwoKeyGate({
                   <span className="kg-bolt" />
                 </span>
               )}
-              <div className={`keyslot ks-${state} ${v && v.label === myLabel ? "ks-you" : ""}`}>
+              <div className={`keyslot ks-${state} ${v && v.reviewerId === myId ? "ks-you" : ""}`}>
                 <svg viewBox="0 0 64 64" className="kg-face" aria-hidden>
                   <circle cx="32" cy="32" r="29" className="kg-ring" />
                   <circle cx="32" cy="32" r="23" className="kg-plate" />
@@ -195,7 +197,7 @@ function TwoKeyGate({
                   </g>
                 </svg>
                 <span className="kg-name">
-                  {v ? `${v.label}${v.label === myLabel ? " (you)" : ""}` : `Key ${i + 1} · open`}
+                  {v ? `${v.label}${v.reviewerId === myId ? " (you)" : ""}` : `Key ${i + 1} · open`}
                 </span>
               </div>
             </Fragment>
@@ -246,7 +248,11 @@ function Quorum({
 
   if (!state || state.required < 2) return null;
 
-  const mine = state.votes.find((v) => v.label === me.label);
+  // Match on the id. Matching on the label meant that when two sessions drew
+  // the same animal from the pool, the second reviewer was shown the first
+  // one's vote as their own and told to wait for a second approver — with the
+  // second approver being them.
+  const mine = state.votes.find((v) => v.reviewerId === me.id);
   const others = state.watching.filter((w) => w.reviewerId !== me.id);
 
   return (
@@ -264,15 +270,15 @@ function Quorum({
       <TwoKeyGate
         required={state.required}
         votes={state.votes}
-        myLabel={me.label}
+        myId={me.id}
       />
 
       {!!state.votes.length && (
         <ul className="quorum-votes">
-          {state.votes.map((v, i) => (
-            <li key={i}>
+          {state.votes.map((v) => (
+            <li key={v.reviewerId}>
               <span className={`qv qv-${v.decision}`}>{v.decision === "approve" ? "✓" : "✕"}</span>
-              <span>{v.label}{v.label === me.label ? " (you)" : ""}</span>
+              <span>{v.label}{v.reviewerId === me.id ? " (you)" : ""}</span>
             </li>
           ))}
         </ul>
@@ -296,8 +302,19 @@ function Quorum({
         <button className="act act-reject" disabled={busy} onClick={() => onVote("reject")}>
           {mine?.decision === "reject" ? "Rejected by you" : "Reject — stop the agent"}
         </button>
-        <button className="act act-approve" disabled={busy} onClick={() => onVote("approve")}>
-          {mine?.decision === "approve" ? "Waiting for a second approver" : "Approve (1 of 2)"}
+        {/* Disabled once your key is turned. It previously stayed clickable
+            while saying "Waiting for a second approver", which is a button that
+            cannot change anything — the exact dead-UI tell this project refuses
+            elsewhere. The count is read from the tally rather than hardcoded,
+            so it stays honest if the threshold ever moves off two. */}
+        <button
+          className="act act-approve"
+          disabled={busy || mine?.decision === "approve"}
+          onClick={() => onVote("approve")}
+        >
+          {mine?.decision === "approve"
+            ? `Your key is turned — ${state.missing} more to go`
+            : `Approve (${state.approvals + 1} of ${state.required})`}
         </button>
       </div>
 
@@ -486,7 +503,7 @@ function QuorumOutcome({ proposalId }: { proposalId: Id<"proposals"> }) {
         <span className="quorum-eyebrow">Two-person release</span>
         <span className="quorum-count"><b>{state.approvals}</b> of {state.required}</span>
       </div>
-      <TwoKeyGate required={state.required} votes={state.votes} myLabel={me.label} />
+      <TwoKeyGate required={state.required} votes={state.votes} myId={me.id} />
     </div>
   );
 }

@@ -11,11 +11,11 @@
 - **Components:** @listeningkit/treg, @convex-dev/static-hosting, @convex-dev/rate-limiter (three Convex components)
 - **Agent framework:** Mastra (`@mastra/core`) running Anthropic Claude inside a Convex Node action, with human-in-the-loop tool approval wired to Convex
 - **Partner stack:** convex, workos, treg, mastra, sentry (5)
-- **Convex features:** schema, indexes, reactive queries, mutations, scheduled functions, RBAC-gated mutations, server-side auth (customJwt), three registered components, actions, Node actions (the Mastra agent loop), a learned-policy engine enforced inside a mutation, a two-key quorum with live presence built from indexed documents (no socket code), convex-test unit tests (101)
+- **Convex features:** schema, indexes, reactive queries, mutations, scheduled functions, RBAC-gated mutations, server-side auth (customJwt), three registered components, actions, Node actions (the Mastra agent loop), a learned-policy engine enforced inside a mutation, a two-key quorum with live presence built from indexed documents (no socket code), convex-test unit tests (106)
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
 - **AI models:** Anthropic Claude (`claude-sonnet-5-6`) via Mastra — a real LLM agent decides when to request human approval; no scripted decisions on the LIVE path
 - **Started:** 2026-12-23T13:03:00Z
-- **Last updated:** 2026-12-30T03:40:00Z
+- **Last updated:** 2026-12-31T04:30:00Z
 
 ## Partner evidence
 
@@ -32,6 +32,32 @@
 - **Proof (the gate is scored, not asserted):** `convex/lib/trapSet.ts` holds 20 payment batches whose answers were committed **before** the evaluator existed; `convex/lib/verdict.ts` decides from verifiable fields only and never from the model's self-reported risk, which is reachable by whoever wrote the invoice. Interlock scores **18/20** against **7/20** for believing the agent's own rating and **10/20** for a $10,000 threshold, with false holds counted as failures alongside missed fraud. The two cases Interlock still gets wrong are listed in the UI (`convex/lib/score.ts`, `convex/proof.ts`, `tests/proof.test.ts`, `src/App.tsx`)
 
 ## Log
+
+### 2026-12-31 - the live site was serving production pages against the DEV backend
+Found while debugging something else, and far worse than the thing being debugged. The bundle served from `harmless-goat-127.convex.site` contained `mild-horse-666.convex.cloud` — the **dev** deployment — and did not contain the production deployment at all. The site rendered, the demo ran, nothing errored, and every visitor's data went to dev.
+
+**The mechanism.** Probing the new rate limiter with `npx convex dev --once` *rewrites `.env.local`*, repointing `VITE_CONVEX_URL` at the dev deployment. Every `npm run build` after that baked the dev URL in, and `static-hosting deploy --skip-build` published exactly that. Meanwhile `convex deploy` kept pushing backend changes to **production**, so pushes and page loads were aimed at two different databases. That is why a correct client fix appeared to do nothing for an hour: the browser was reading a backend that had never received it.
+
+Two things made it survive as long as it did. The deploy wrapper's own build step injects the production URL — bypassing it with `--skip-build` removed the only safeguard. And the obvious check is circular: `.env.local` is the file that gets corrupted, so reading it to decide whether the build is correct proves nothing.
+
+**The fix is a gate, not a habit.** `scripts/verify-bundle-target.mjs` reads the BUILT artefact, extracts every `*.convex.cloud|site` deployment name, and fails unless production is the only one present. `npm run deploy` now runs build → verify → publish, so a dev-pointed bundle cannot be published at all. Verified both ways: the check FAILS on the bundle that was live (`wrong target(s): mild-horse-666`) and passes on the rebuild. One false positive was worth keeping honest — `happy-otter-123` appears in every build because it is the placeholder inside the Convex SDK's own error message, so it is allow-listed by name rather than by a loose pattern that would also excuse a real deployment.
+
+**Proved with a witness row, not with the bundle.** Grepping the served JS only shows what was compiled. `demo:stage` was run against prod with sandbox `demo:WITNESS-prod-only`, which returns two runs on prod and `[]` on dev; the live page opened at that sandbox and rendered them. A stale tab pointed at dev would have shown nothing. Witness deleted afterwards.
+
+Also removed: `.env.local.bak`, left behind while repairing the env file. `.gitignore` has `*.local`, which does **not** match `.env.local.bak`, so it was a credential-bearing file one `git add -A` away from the public repo.
+
+### 2026-12-31 - two reviewers, one name, and a key nobody could turn
+Reported from a real session: two isolated browser contexts joined the same sandbox and both drew **Reviewer Falcon** from the 12-animal pool. The first approved; the second was then shown *the first one's vote as its own* — key 1 labelled "(you)", the button reading "Waiting for a second approver" — so the headline feature of the week looked complete and stuck. At one name in twelve this happens on roughly every twelfth demo, and it hit on the first attempt while filming.
+
+**The server was never wrong.** `tally()` has always counted by `reviewerId` and `tests/quorum.test.ts` proves two votes from one id count once. The fault was that the `state` query never *returned* `reviewerId`, so the client had nothing to match on but the display label — and a label is not an identity. Four separate places compared names: the key slots, the "(you)" suffix, the vote list, and the "is this my vote" lookup that drove the button.
+
+The fix is in three parts, and the order matters:
+
+1. **`state` returns `reviewerId` per vote.** Identity travels as an id; the label is presentation only.
+2. **Names are disambiguated server-side** (`displayLabels` in `convex/lib/quorum.ts`). An uncontested name is returned untouched, so the common case stays clean. When a name IS contested, *every* holder gets a suffix drawn from their own id — not just the later arrival — because deciding who keeps the plain name needs an ordering, and `vote` rewrites `at` when someone changes their mind, which would rename both reviewers mid-review. The map is built over votes **and** presence together, so nobody appears under two names on one screen. The audit trail uses the same map: it used to read "Reviewer Falcon + Reviewer Falcon", which looks like one person double-counted and hides that two sessions were genuinely required.
+3. **The approve button is disabled once your key is turned.** It previously stayed clickable while saying "Waiting for a second approver" — a control that cannot change anything, which is the dead-UI tell this project refuses everywhere else. Its label now reads the tally (`Approve (1 of 2)` → `Your key is turned — 1 more to go`) instead of a hardcoded "1 of 2".
+
+Five tests in `tests/labels.test.ts` pin the contract, written before the fix and failing: four of five RED, including the audit assertion that proved the trail really did credit one name twice. Verified afterwards on production with two sessions pinned to the same name via an init script, so the collision was forced rather than waited for: A turns its key and sees "(you)" with the button disabled; B arrives, sees A as **Reviewer Falcon · 111** and neither slot as its own, turns the second key, and the release completes with the bolt retracted and the audit row reading `Reviewer Falcon · 111 + Reviewer Falcon · 222 (quorum 2/2)`.
 
 ### 2026-12-30 - the first screen was four zeros, and the product's own metaphor was unused
 Three changes, all aimed at the same measured problem: a reviewer gets roughly ninety seconds per entry, and this app was spending all of it asking them to press a button and wait.

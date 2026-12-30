@@ -10,7 +10,8 @@
     "test": "vitest run",
     "preview": "vite preview",
     "host:dev": "static-hosting upload --build",
-    "deploy": "static-hosting deploy"
+    "verify:target": "node scripts/verify-bundle-target.mjs",
+    "deploy": "npm run build && npm run verify:target && static-hosting deploy --skip-convex --skip-build"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.128",

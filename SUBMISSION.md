@@ -129,8 +129,9 @@ deterministically, side by side with an unguarded agent that wires the money.
   believing the agent's own risk rating 7/20, a $10,000 threshold 10/20. False
   holds count as failures alongside missed fraud, and the two cases Interlock
   still gets wrong are named in the Proof panel.
-- 101 automated tests (`npm test`, convex-test) covering authorization, in-app
-  role grants, the two-key gate, the staged first screen, the trust ledger,
+- 106 automated tests (`npm test`, convex-test) covering authorization, in-app
+  role grants, the two-key gate (including two reviewers who draw the same
+  display name), the staged first screen, the trust ledger,
   Replay, report scrubbing, and the trap set — including that one visitor's
   data never reaches another's browser. CI runs lint + tests + build on every
   push.

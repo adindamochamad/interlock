@@ -6,6 +6,7 @@ import { isSandbox } from "./authz";
 import {
   ESCALATE_AFTER_MS,
   PRESENCE_TTL_MS,
+  displayLabels,
   liveReviewers,
   quorumReason,
   requiredApprovals,
@@ -65,6 +66,17 @@ export const state = query({
 
     const t = tally(votes, facts);
     const now = Date.now();
+    const here = liveReviewers(presenceRows, now);
+
+    // Name everyone from ONE map built over votes AND presence together. Built
+    // per-list instead, a reviewer whose name is contested among voters but not
+    // among watchers would appear under two different names on the same screen,
+    // which reads as two people.
+    const names = displayLabels([
+      ...rows.map((r) => ({ reviewerId: r.reviewerId, label: r.reviewerLabel })),
+      ...here.map((p) => ({ reviewerId: p.reviewerId, label: p.label })),
+    ]);
+
     return {
       required: t.required,
       approvals: t.approvals,
@@ -74,14 +86,23 @@ export const state = query({
       reason: quorumReason(facts),
       escalatedAt: proposal.escalatedAt ?? null,
       status: proposal.status,
+      // `reviewerId` is what the client matches "is this me?" on. It used to be
+      // absent, leaving the UI to compare display labels — and two sessions
+      // that drew the same animal from the pool then looked like one reviewer
+      // who had already voted. See tests/labels.test.ts.
       votes: rows
         .sort((a, b) => a.at - b.at)
-        .map((r) => ({ label: r.reviewerLabel, decision: r.decision, at: r.at })),
+        .map((r) => ({
+          reviewerId: r.reviewerId,
+          label: names.get(r.reviewerId) ?? r.reviewerLabel,
+          decision: r.decision,
+          at: r.at,
+        })),
       // Everyone currently on this proposal, voted or not. Seeing a colleague
       // arrive before they decide is the whole point of showing presence.
-      watching: liveReviewers(presenceRows, now).map((p) => ({
+      watching: here.map((p) => ({
         reviewerId: p.reviewerId,
-        label: p.label,
+        label: names.get(p.reviewerId) ?? p.label,
       })),
       ttlMs: PRESENCE_TTL_MS,
       escalateAfterMs: ESCALATE_AFTER_MS,
@@ -208,9 +229,16 @@ export const vote = mutation({
         .collect();
       const latest = new Map<string, (typeof rows)[number]>();
       for (const r of [...rows].sort((a, b) => a.at - b.at)) latest.set(r.reviewerId, r);
+      // Name them the same way the screen does. Two reviewers who drew the
+      // same animal would otherwise produce an audit row reading "Reviewer
+      // Falcon + Reviewer Falcon", which looks like a double-count of one
+      // person and hides that two sessions were genuinely required.
+      const names = displayLabels(
+        [...latest.values()].map((r) => ({ reviewerId: r.reviewerId, label: r.reviewerLabel })),
+      );
       const deciding = [...latest.values()]
         .filter((r) => r.decision === (t.outcome === "approved" ? "approve" : "reject"))
-        .map((r) => r.reviewerLabel);
+        .map((r) => names.get(r.reviewerId) ?? r.reviewerLabel);
 
       await ctx.runMutation(internal.proposals.resolveQuorum, {
         proposalId,
