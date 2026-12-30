@@ -11,15 +11,17 @@ automatically; the links below are all live and were checked before writing.
 
 ## One-liner (≤ 120 chars)
 
-> Realtime control plane that stops an AI agent before an irreversible action, then learns when it no longer needs to ask.
+> An AI agent is one call from wiring $61,400 to a fraudster. Interlock holds it until two people turn the key.
 
 ## Short description (≈ 60 words)
 
 Interlock sits between an autonomous AI agent and the actions it cannot undo.
-A real Claude agent proposes a payment; Interlock pauses it, shows a human what
-is at stake, and records **both branches** of their decision — including what the
-interruption itself cost in seconds. Reject the same action twice and Interlock
-drafts a standing rule, so the agent stops asking.
+A real Claude agent proposes a payment; Interlock pauses it and shows a human
+what is at stake. Anything big enough needs **two keys turned at once** — the
+mechanism the product is named after, live across both browsers. It records
+**both branches** of every decision, including what the interruption itself
+cost in seconds, and after two consistent rejections it drafts a standing rule
+so the agent stops asking.
 
 ## Full description
 
@@ -127,10 +129,14 @@ deterministically, side by side with an unguarded agent that wires the money.
   believing the agent's own risk rating 7/20, a $10,000 threshold 10/20. False
   holds count as failures alongside missed fraud, and the two cases Interlock
   still gets wrong are named in the Proof panel.
-- 94 automated tests (`npm test`, convex-test) covering authorization, in-app
-  role grants, the two-key quorum, the trust ledger, Replay, report scrubbing,
-  and the trap set — including that one visitor's data never reaches another's
-  browser. CI runs lint + tests + build on every push.
+- 101 automated tests (`npm test`, convex-test) covering authorization, in-app
+  role grants, the two-key gate, the staged first screen, the trust ledger,
+  Replay, report scrubbing, and the trap set — including that one visitor's
+  data never reaches another's browser. CI runs lint + tests + build on every
+  push.
+- **Three Convex components**: Treg, static hosting (this site is served by
+  Convex itself), and the official rate limiter capping the public agent's
+  spend transactionally.
 - Per-visitor sandboxes: two judges opening the URL at once never collide, and
   one visitor's Reset cannot wipe a run another is watching.
 - The public live-agent button is rate-limited server-side before any paid call,

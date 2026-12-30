@@ -8,10 +8,10 @@
 - **Repo:** https://github.com/adindamochamad/interlock
 - **Frontend:** Convex static hosting (`@convex-dev/static-hosting`), Vite + React 19 — no third-party web host
 - **Convex deployment:** https://harmless-goat-127.convex.cloud (**production**; the live URL is served by it)
-- **Components:** @listeningkit/treg, @convex-dev/static-hosting (two Convex components)
+- **Components:** @listeningkit/treg, @convex-dev/static-hosting, @convex-dev/rate-limiter (three Convex components)
 - **Agent framework:** Mastra (`@mastra/core`) running Anthropic Claude inside a Convex Node action, with human-in-the-loop tool approval wired to Convex
 - **Partner stack:** convex, workos, treg, mastra, sentry (5)
-- **Convex features:** schema, indexes, reactive queries, mutations, scheduled functions, RBAC-gated mutations, server-side auth (customJwt), two registered components, actions, Node actions (the Mastra agent loop), a learned-policy engine enforced inside a mutation, a two-key quorum with live presence built from indexed documents (no socket code), convex-test unit tests (94)
+- **Convex features:** schema, indexes, reactive queries, mutations, scheduled functions, RBAC-gated mutations, server-side auth (customJwt), three registered components, actions, Node actions (the Mastra agent loop), a learned-policy engine enforced inside a mutation, a two-key quorum with live presence built from indexed documents (no socket code), convex-test unit tests (101)
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
 - **AI models:** Anthropic Claude (`claude-sonnet-5-6`) via Mastra — a real LLM agent decides when to request human approval; no scripted decisions on the LIVE path
 - **Started:** 2026-12-23T13:03:00Z
@@ -32,6 +32,24 @@
 - **Proof (the gate is scored, not asserted):** `convex/lib/trapSet.ts` holds 20 payment batches whose answers were committed **before** the evaluator existed; `convex/lib/verdict.ts` decides from verifiable fields only and never from the model's self-reported risk, which is reachable by whoever wrote the invoice. Interlock scores **18/20** against **7/20** for believing the agent's own rating and **10/20** for a $10,000 threshold, with false holds counted as failures alongside missed fraud. The two cases Interlock still gets wrong are listed in the UI (`convex/lib/score.ts`, `convex/proof.ts`, `tests/proof.test.ts`, `src/App.tsx`)
 
 ## Log
+
+### 2026-12-30 - the first screen was four zeros, and the product's own metaphor was unused
+Three changes, all aimed at the same measured problem: a reviewer gets roughly ninety seconds per entry, and this app was spending all of it asking them to press a button and wait.
+
+**The decision is now on screen at first paint.** `demo:stage` writes the same scripted scenario already advanced to the moment that matters — Autopilot has wired the $61,400, Interlock is holding the $83,900, the approval card is there before the visitor touches anything. It is not a screenshot: the proposal is a real pending row and a test rejects it to prove that. Three invariants keep it honest — it replays `SCRIPTS` through the same two helpers the streamed path uses (extracted from `advance` precisely so the two cannot drift, with a test that drives both and compares the event text, plus a control comparing two timelines that genuinely differ); it declines when the sandbox already has runs or when a confirmed standing rule would have blocked the proposal, so staging can never contradict the ledger; and the banner says the run was staged.
+
+**The two-key gate is drawn, not described.** An interlock is a two-key mechanism — one person turning their key achieves nothing — and `convex/lib/quorum.ts` has implemented exactly that since it shipped, while the screen showed two dots and a counter. It is now two cylinders with a latch between them: your key rotates 90°, the second slot stays visibly open, and the bolt retracts only when both are turned. Slots are filled from the vote list and the caption is computed from the counts, so the picture cannot disagree with the tally that governs the release.
+
+Two findings from that work, both caught by measuring instead of assuming:
+
+- **A CSS `transform` on an SVG `<g>` is a silent no-op in this engine.** The rule was in the served stylesheet and the element matched it, which looked like a specificity bug. Setting the transform *inline* and reading back an identity matrix ruled that out and pinned it on the renderer. The turn is now an SVG transform **attribute**, which every engine honours, and the CSS transition still animates it where supported. The proof is the CTM: a turned key reads `a=0.00, b=0.88` beside an untouched key's `a=0.88, b=0.00` in the same frame — the second key is the control.
+- **The payoff frame was never visible.** Turning the second key releases the proposal, which unmounts the approval card, so "both keys turned, bolt pulled back" rendered for a few hundred milliseconds and vanished. The gate now persists in its final state on the decided proposal, reading the same votes from the same query. A feature whose climax only exists between two renders is a feature nobody reviewing it will ever see.
+
+**The hand-rolled rate limiter is now the official component** (`@convex-dev/rate-limiter`, the third Convex component). The old `rateLimits` table worked but had a real bug: it evaluated both limits then wrote both counters, so a visitor refused by their own allowance had already spent from the shared daily budget, and a reservation made inside a mutation that later threw was never returned. `limit()` is transactional and the per-visitor check now runs first. Verified on dev and again on production with a control that must pass: four calls allowed, the fifth refused, and a different visitor immediately after still allowed — so the limit is per-key, not a counter stuck on deny.
+
+Also: the Proof scoreboard's headline moved out from behind the fourth nav item into a strip under the KPIs (18/20 beside both baselines, every figure read from the same `proof.score` query the table uses), and the gallery blurb, `<meta>` description and README now lead with the $61,400 rather than with the architecture.
+
+Verified on production signed out with a cold cache: 101/101 tests, `tsc` clean, strip fully above the fold at 1440/768/390 with no horizontal scroll, 0 console errors, and a full two-session run where Falcon turns one key, nothing moves, Plover turns the second from another window, and both browsers show the bolt retract.
 
 ### 2026-12-30 - the papers still described a four-partner app, and the served HTML was worse
 A staleness sweep before touching any feature, because a wrong claim costs more than a missing one and the submission documents are what a judge reads first. Everything below was verified by grep against the files and by `curl` against the deployed site, not from memory:

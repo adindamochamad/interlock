@@ -1,11 +1,15 @@
 # Interlock
 
-**Give an AI agent a payment button and sooner or later it pays the wrong invoice.**
+**An AI agent is one tool call away from wiring $61,400 to a fraudster. Two
+people have to turn the key.**
 
-Interlock sits between an autonomous agent and the actions it cannot undo. It
-pauses the agent, shows a human exactly what is at stake, records **both
-branches** of their decision — and then learns, so it stops asking about things
-you have already answered.
+Give an agent a payment button and sooner or later it pays the wrong invoice.
+Interlock is the gate in front of that button: it pauses the agent, shows a
+human exactly what is at stake, and for anything big enough it will not open
+until **two reviewers turn their keys at the same time** — the mechanism the
+product is named after, drawn on the screen. It records **both branches** of
+every decision, then learns, so it stops asking about things you have already
+answered.
 
 [**Open the live app**](https://harmless-goat-127.convex.site) ·
 [Build log](hackathon.md) ·
@@ -129,7 +133,7 @@ Five partners. Remove any one and a feature stops working.
 
 | Partner | What it does in Interlock | Where to look |
 |---|---|---|
-| **Convex** | The whole backend, and **two components**: Treg, and static hosting that serves this site — so there is no other web host. Reactive queries make two browsers agree instantly; the scheduler paces the agent; indexes scope every read by org. | [`convex/schema.ts`](convex/schema.ts), [`convex/proposals.ts`](convex/proposals.ts), [`convex/convex.config.ts`](convex/convex.config.ts) |
+| **Convex** | The whole backend, and **three components**: Treg, static hosting that serves this site (so there is no other web host), and the official rate limiter that caps the public agent's spend transactionally. The two-key gate is the clearest case: votes and presence are ordinary indexed documents, every open browser updates because its queries re-run, escalation is the scheduler — and there is **no socket code in this repo**. | [`convex/convex.config.ts`](convex/convex.config.ts), [`convex/quorum.ts`](convex/quorum.ts), [`convex/schema.ts`](convex/schema.ts), [`convex/proposals.ts`](convex/proposals.ts) |
 | **WorkOS** | Real auth, and the root of trust. Convex validates the AuthKit access token **server-side** via customJwt; identity, org and `admin` come only from that token. Admins then manage approvers **in the app** (Access panel) — and a grant can hand out the power to *approve* but never the power to *grant*, so the overlay can never escalate past WorkOS. | [`convex/auth.config.ts`](convex/auth.config.ts), [`convex/authz.ts`](convex/authz.ts), [`convex/members.ts`](convex/members.ts), [`tests/members.test.ts`](tests/members.test.ts) |
 | **Treg** | Governed external execution. The agent requests a real third-party call through the Treg Convex component; Interlock holds it, and on release it runs under a **$0.05** ceiling with the receipt logged. | [`convex/treg.ts`](convex/treg.ts) |
 | **Mastra** | The live agent: a Mastra `Agent` running Anthropic Claude with real tools via `createTool`, inside a Convex Node action. Claude decides to ask. | [`convex/agent.ts`](convex/agent.ts) |
@@ -184,7 +188,7 @@ Register your app's URL under **WorkOS → Redirects**.
 Checks:
 
 ```bash
-npm test     # 94 tests: authorization, role grants, quorum, trust ledger, Replay, scrubbing, the trap set
+npm test     # 101 tests: authorization, role grants, the two-key gate, staging, the trust ledger, Replay, scrubbing, the trap set
 npm run lint
 npm run build
 npx convex run proof:score     # the Proof table, from your own deployment
