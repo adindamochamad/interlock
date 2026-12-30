@@ -72,7 +72,7 @@ not in the UI.
 
 ## Partner stack — what each one actually does
 
-Five partners, each load-bearing. Remove any one and a feature stops working.
+Six partners, each load-bearing. Remove any one and a feature stops working.
 
 - **Convex** — the whole backend: schema, queries, mutations, actions, the
   scheduler that paces the agent, and the realtime subscriptions that make two
@@ -98,6 +98,15 @@ Five partners, each load-bearing. Remove any one and a feature stops working.
   bundled, so the SDK loads only when configured; reports are scrubbed in the
   browser first (`src/lib/scrub.ts`, 7 tests); each agent run is a transaction
   with a span per step carrying the browser's trace id (`convex/lib/sentry.ts`).
+- **Firecrawl** — sources the gate's rule instead of asserting it. A cached
+  crawl of real public payment-fraud guidance (FBI IC3, WEX, ICAEW) attaches,
+  to each signal `verdict.ts` checks, the actual sentence a reputable source
+  uses and its URL — shown in the Proof panel and on the held card. A signal no
+  source states (the agent silently narrowing a batch) is shown **uncited**, not
+  paraphrased into a false citation. The crawl is cached in Convex and refreshed
+  from the CLI, never per visitor (`convex/firecrawl.ts`,
+  `convex/lib/citations.ts`, 8 tests). Remove it and the Proof panel loses its
+  provenance.
 
 ## How to test it in 60 seconds (for judges, no signup)
 
@@ -129,12 +138,13 @@ deterministically, side by side with an unguarded agent that wires the money.
   believing the agent's own risk rating 7/20, a $10,000 threshold 10/20. False
   holds count as failures alongside missed fraud, and the two cases Interlock
   still gets wrong are named in the Proof panel.
-- 106 automated tests (`npm test`, convex-test) covering authorization, in-app
+- 114 automated tests (`npm test`, convex-test) covering authorization, in-app
   role grants, the two-key gate (including two reviewers who draw the same
-  display name), the staged first screen, the trust ledger,
-  Replay, report scrubbing, and the trap set — including that one visitor's
-  data never reaches another's browser. CI runs lint + tests + build on every
-  push.
+  display name), the staged first screen, the trust ledger, Replay, report
+  scrubbing, the trap set, and the cited-rule extractor (including the honesty
+  control: a signal no source states is reported uncited, not fabricated) —
+  including that one visitor's data never reaches another's browser. CI runs
+  lint + tests + build on every push.
 - **Three Convex components**: Treg, static hosting (this site is served by
   Convex itself), and the official rate limiter capping the public agent's
   spend transactionally.

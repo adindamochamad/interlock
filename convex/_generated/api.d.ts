@@ -14,6 +14,8 @@ import type * as agentRuns from "../agentRuns.js";
 import type * as authz from "../authz.js";
 import type * as demo from "../demo.js";
 import type * as events from "../events.js";
+import type * as firecrawl from "../firecrawl.js";
+import type * as lib_citations from "../lib/citations.js";
 import type * as lib_env from "../lib/env.js";
 import type * as lib_quorum from "../lib/quorum.js";
 import type * as lib_score from "../lib/score.js";
@@ -42,6 +44,8 @@ declare const fullApi: ApiFromModules<{
   authz: typeof authz;
   demo: typeof demo;
   events: typeof events;
+  firecrawl: typeof firecrawl;
+  "lib/citations": typeof lib_citations;
   "lib/env": typeof lib_env;
   "lib/quorum": typeof lib_quorum;
   "lib/score": typeof lib_score;

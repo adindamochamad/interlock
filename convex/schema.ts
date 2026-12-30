@@ -34,6 +34,10 @@ export default defineSchema({
     affectedCount: v.number(),
     simulated: v.optional(v.boolean()), // false = really execute via Treg on approve
     confidence: v.optional(v.number()), // agent's self-reported confidence (0..1)
+    // The fraud signals (verdict.ts SignalId[]) this batch tripped, so the
+    // approval card can show the SOURCED reason for each one. Optional: the
+    // live agent path may omit it, and the card simply shows no citations then.
+    signalIds: v.optional(v.array(v.string())),
     // Set when a proposal needed a second approver and sat too long with only
     // one, so a stalled quorum is loud instead of silently queueing forever.
     escalatedAt: v.optional(v.number()),
@@ -52,6 +56,36 @@ export default defineSchema({
   // `rateLimits` table. They are now the official @convex-dev/rate-limiter
   // component — see convex/convex.config.ts and convex/agentDb.ts — so the
   // table is gone rather than left behind as dead schema.)
+
+  // WHERE THE GATE'S RULE COMES FROM. Firecrawl scrapes real, public payment-
+  // fraud guidance; for each signal verdict.ts checks, we keep the actual
+  // sentence a reputable source uses to describe it, with the URL and the time
+  // it was retrieved. Cached here so a visitor never triggers a crawl (slow, and
+  // a way to burn the key while a judge watches) — a refresh is a CLI/scheduled
+  // call. Remove Firecrawl and this table stops being populated: the Proof panel
+  // loses its provenance and the rule goes back to being our unsourced opinion.
+  citations: defineTable({
+    signalId: v.string(), // verdict.ts SignalId
+    quote: v.string(), // the real sentence, as crawled
+    sourceUrl: v.string(),
+    sourceTitle: v.string(),
+    retrievedAt: v.number(),
+  }).index("by_signal", ["signalId"]),
+
+  // One row per crawl: when it ran and which sources answered. Kept so the UI
+  // can say "crawled N sources on <date>" and list a source even when it
+  // produced no citation (or failed) — honest provenance, not just the hits.
+  crawlRuns: defineTable({
+    at: v.number(),
+    sources: v.array(
+      v.object({
+        url: v.string(),
+        title: v.string(),
+        ok: v.boolean(),
+        citationCount: v.number(),
+      }),
+    ),
+  }),
 
   // THE TRUST LEDGER. Every human decision is a training signal: after two
   // consistent calls on the same tool, Interlock proposes a standing rule so

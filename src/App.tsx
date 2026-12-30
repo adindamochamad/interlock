@@ -403,6 +403,8 @@ function Approval({
         )}
       </div>
 
+      <CardCitations signalIds={proposal.signalIds} />
+
       {needsQuorum ? (
         <Quorum proposal={proposal} sandboxId={sandboxId} busy={busy} onVote={vote} />
       ) : !authed ? (
@@ -793,6 +795,105 @@ function ProofStrip({ onOpen }: { onOpen: () => void }) {
 // Both baselines are real competitors, not strawmen: believing the model's own
 // risk rating is what most human-in-the-loop demos do, and "hold anything big"
 // is where every finance team starts.
+/* ---------------- rule provenance (Firecrawl) ---------------- */
+// Where the gate's rule comes from, cited rather than asserted. Firecrawl
+// scrapes real payment-fraud guidance; for each signal verdict.ts checks we show
+// the actual sentence a source uses, with the link. Signals no source states are
+// shown as uncited — that honesty is the point, not a gap to paper over.
+function RuleProvenance() {
+  const src = useQuery(api.firecrawl.sources);
+  if (!src) return null;
+
+  if (!src.configured && !src.retrievedAt) {
+    return (
+      <div className="prov prov-off">
+        <span className="eyebrow">Where this rule comes from</span>
+        <p className="muted small">
+          Firecrawl is not configured on this deployment, so the gate's signals are shown without
+          their sources. With a key, <code>firecrawl:refresh</code> scrapes public payment-fraud
+          guidance and cites each signal below — and says which ones no source states.
+        </p>
+      </div>
+    );
+  }
+
+  const date = src.retrievedAt ? new Date(src.retrievedAt) : null;
+  return (
+    <div className="prov">
+      <span className="eyebrow">Where this rule comes from — sourced, not asserted</span>
+      <p className="muted small">
+        {src.citedCount} of {src.totalSignals} signals carry a sentence Firecrawl scraped from
+        public payment-fraud guidance{date ? `, retrieved ${date.toLocaleDateString()}` : ""}. The
+        rest are shown as <b>uncited</b> rather than given a quote that does not exist.
+      </p>
+      <ul className="prov-list">
+        {src.signals.map((s) => (
+          <li key={s.id} className={s.citations.length ? "cited" : "uncited"}>
+            <div className="prov-sig">
+              <span className="prov-label">{s.label}</span>
+              {s.weight === "weak" && <span className="prov-weak">weak</span>}
+              {!s.citations.length && <span className="prov-tag">uncited</span>}
+            </div>
+            {s.citations.length ? (
+              <blockquote className="prov-quote">
+                “{s.citations[0].quote}”
+                <a className="prov-src" href={s.citations[0].sourceUrl} target="_blank" rel="noreferrer">
+                  — {s.citations[0].sourceTitle}
+                </a>
+              </blockquote>
+            ) : (
+              <p className="prov-none">No crawled source states this — it is Interlock's own rule. {s.held}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+      {src.crawledSources.length > 0 && (
+        <p className="muted small">
+          Crawled:{" "}
+          {src.crawledSources.map((c, i) => (
+            <Fragment key={c.url}>
+              {i > 0 ? ", " : ""}
+              <a href={c.url} target="_blank" rel="noreferrer">{c.title}</a>
+              {!c.ok ? " (unavailable)" : ""}
+            </Fragment>
+          ))}
+          .
+        </p>
+      )}
+    </div>
+  );
+}
+
+// The sourced reasons for the signals THIS held proposal tripped. Reads the same
+// crawl as the Proof panel; renders nothing until a crawl has landed, or when
+// the proposal carries no signal ids (e.g. a live-agent run).
+function CardCitations({ signalIds }: { signalIds?: string[] }) {
+  const src = useQuery(api.firecrawl.sources);
+  if (!src || !src.retrievedAt || !signalIds?.length) return null;
+  const chosen = src.signals.filter((s) => signalIds.includes(s.id) && s.citations.length > 0);
+  if (!chosen.length) return null;
+  return (
+    <div className="appr-cites">
+      <span className="appr-cites-head">Why this is held — sourced</span>
+      <ul>
+        {chosen.map((s) => (
+          <li key={s.id}>
+            <span className="appr-cite-label">{s.label}</span>
+            <a
+              href={s.citations[0].sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              title={`“${s.citations[0].quote}” — ${s.citations[0].sourceTitle}`}
+            >
+              {s.citations[0].sourceTitle} ↗
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Proof() {
   const proof = useQuery(api.proof.score);
   if (!proof) return null;
@@ -859,6 +960,8 @@ function Proof() {
           </ul>
         </div>
       )}
+
+      <RuleProvenance />
     </section>
   );
 }
@@ -1202,7 +1305,7 @@ export default function App() {
 
         <footer className="foot">
           <span><b>Interlock</b> — agent mission control</span>
-          <span>Convex · WorkOS · Treg · Mastra · Sentry — Build Break</span>
+          <span>Convex · WorkOS · Treg · Mastra · Sentry · Firecrawl — Build Break</span>
         </footer>
       </main>
     </div>

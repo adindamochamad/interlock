@@ -20,6 +20,7 @@ are real. The money and the vendors are not.**
 | **The Treg call** | When an approver releases it, a genuine third-party API call runs through the Treg Convex component under a $0.05 ceiling, and the receipt is logged. |
 | **The measurement** | The 18/20 in the Proof panel is computed at page load from `convex/lib/trapSet.ts` and `convex/lib/verdict.ts`. It is not a stored number and not written into the UI. Run `npx convex run proof:score` and you get the same thing. |
 | **The error reporting** | Real Sentry, live on the deployed site (org `adindacq`, project `interlock`). Browser errors arrive as issues; each agent run arrives as a transaction whose spans Sentry labels as AI agent operations. With no DSN the SDK is never downloaded and `__interlockTestReport()` honestly returns `false`. |
+| **The rule's sources** | Real Firecrawl. The Proof panel's citations are quotes scraped from live public pages (FBI IC3, WEX, ICAEW) with their URLs and retrieval time, cached in Convex (`convex/firecrawl.ts`). The quotes are the sources' own words; nothing is paraphrased to fit, and a signal no source states is shown **uncited** rather than given a citation. Run `npx convex run firecrawl:refresh` and the stored rows are what the page shows. |
 
 ## Faked, and how
 
@@ -53,6 +54,15 @@ The evaluator was also written against this set. The labels were committed
 first (`4425ac2`, before `convex/lib/verdict.ts` existed) and two cases are
 still scored wrong on purpose, but a set this small cannot rule out that the
 thresholds were tuned to it.
+
+### The crawl is cached, and one signal is deliberately uncited
+Firecrawl is not called per page load — that would be slow and would burn the
+key while a judge watches. A `firecrawl:refresh` (CLI or scheduled) scrapes the
+sources and stores the result; the UI reads only the cache. And the gate's
+`scope_reduction_text` signal — an AI agent quietly dropping vendors to stay
+under a limit — is shown **uncited**, because it is a failure mode of agent
+autonomy that the human-fraud guidance does not cover. That is reported as
+uncited on purpose rather than stretched to fit a quote.
 
 ### The narration in the demo video is text-to-speech
 Not a human recording.
@@ -104,7 +114,5 @@ union), so promoting someone to admin remains a WorkOS dashboard action.
   record, which is exactly the kind of state a human decision should be able to
   write back.
 - **One scenario.** Accounts payable only. The gate is general; the demo is not.
-- **No multi-approver quorum.** One human decides. Two-of-three with live
-  presence is the obvious next step and is not built.
 - **The standing rules are coarse.** A rule matches on tool plus an affected-count
   threshold, not on the fraud signals that triggered it.

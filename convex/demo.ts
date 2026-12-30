@@ -160,6 +160,11 @@ async function playPropose(ctx: any, runId: any, orgId: string) {
     estimatedSpendUsd: 83900,
     affectedCount: 14,
     confidence: 0.41,
+    // The three signals INV-4471 trips, so the approval card can show the
+    // SOURCED reason for each (see convex/firecrawl.ts). The same literal as
+    // the summary above: bank changed 3 days ago (<=14), billing@northwind-
+    // logistics.net != northwindlogistics.com, $61,400 vs the usual $7,200.
+    signalIds: ["bank_recently_changed", "sender_domain_mismatch", "amount_anomaly"],
     status: "pending",
   });
   await ctx.db.insert("events", {

@@ -26,6 +26,13 @@ const app = defineApp({
      * a deployment change and not a rebuild.
      */
     SENTRY_DSN: v.optional(v.string()),
+    /**
+     * Firecrawl scrapes the public payment-fraud guidance that SOURCES the
+     * gate's rule (convex/firecrawl.ts). A real server-side secret, read only in
+     * the refresh action; never bundled. With no key the Proof panel says the
+     * rule is unsourced rather than inventing a citation.
+     */
+    FIRECRAWL_API_KEY: v.optional(v.string()),
   },
 });
 

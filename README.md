@@ -18,8 +18,8 @@ answered.
 
 Built for [Build Break](https://buildbreak.sh) on
 [Convex](https://convex.dev), [WorkOS](https://workos.com),
-[Treg](https://treg.to), [Mastra](https://mastra.ai) and
-[Sentry](https://sentry.io).
+[Treg](https://treg.to), [Mastra](https://mastra.ai),
+[Sentry](https://sentry.io) and [Firecrawl](https://firecrawl.dev).
 
 > **Reviewing this?** Start with [two minutes with the app](#two-minutes-with-it),
 > then [the proof](#proof-not-promises), then
@@ -129,7 +129,7 @@ it ever reaches zero, suspect the trap set was bent to fit the rule.
 
 ## The partner stack — what each one actually does
 
-Five partners. Remove any one and a feature stops working.
+Six partners. Remove any one and a feature stops working.
 
 | Partner | What it does in Interlock | Where to look |
 |---|---|---|
@@ -138,6 +138,7 @@ Five partners. Remove any one and a feature stops working.
 | **Treg** | Governed external execution. The agent requests a real third-party call through the Treg Convex component; Interlock holds it, and on release it runs under a **$0.05** ceiling with the receipt logged. | [`convex/treg.ts`](convex/treg.ts) |
 | **Mastra** | The live agent: a Mastra `Agent` running Anthropic Claude with real tools via `createTool`, inside a Convex Node action. Claude decides to ask. | [`convex/agent.ts`](convex/agent.ts) |
 | **Sentry** | The gate reports its own failures — two `catch` blocks here used to swallow a dead API key silently. The DSN is served by the backend, not bundled, so the SDK loads only when configured and a visitor without one downloads nothing. Every report is scrubbed in the browser first. Each agent run is a transaction with a span per step, carrying the browser's trace id. | [`src/lib/reporting.ts`](src/lib/reporting.ts), [`src/lib/scrub.ts`](src/lib/scrub.ts), [`convex/lib/sentry.ts`](convex/lib/sentry.ts) |
+| **Firecrawl** | **Sources the gate's rule instead of asserting it.** A cached crawl of real, public payment-fraud guidance (FBI IC3, WEX, ICAEW) attaches, to each signal `verdict.ts` checks, the actual sentence a reputable source uses and its URL — shown in the Proof panel and on the held card. Signals no source states (the agent silently narrowing a batch) are shown **uncited**, never paraphrased into a false citation. Remove Firecrawl and the Proof panel loses its provenance: the rule goes back to being our opinion. | [`convex/firecrawl.ts`](convex/firecrawl.ts), [`convex/lib/citations.ts`](convex/lib/citations.ts), [`tests/citations.test.ts`](tests/citations.test.ts) |
 
 ---
 
@@ -188,7 +189,7 @@ Register your app's URL under **WorkOS → Redirects**.
 Checks:
 
 ```bash
-npm test     # 106 tests: authorization, role grants, the two-key gate, label clashes, staging, the trust ledger, Replay, scrubbing, the trap set
+npm test     # 114 tests: authorization, role grants, the two-key gate, label clashes, staging, the trust ledger, Replay, scrubbing, the trap set, the cited rule
 npm run lint
 npm run build
 npx convex run proof:score     # the Proof table, from your own deployment

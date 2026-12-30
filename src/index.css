@@ -130,6 +130,30 @@ body {
   .ps-cta { grid-row: 4; grid-column: 1 / 3; }
 }
 
+/* ---- rule provenance (Firecrawl citations) ---- */
+.prov { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.prov-off { opacity: 0.9; }
+.prov-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.prov-list li { padding-left: 12px; border-left: 2px solid var(--line-2); }
+.prov-list li.cited { border-left-color: var(--green); }
+.prov-list li.uncited { border-left-color: var(--faint); }
+.prov-sig { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.prov-label { font: 600 13px/1.3 var(--sans); color: var(--ink); }
+.prov-weak { font: 600 9.5px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--amber-ink); background: var(--amber-soft); padding: 2px 6px; border-radius: 5px; }
+.prov-tag { font: 600 9.5px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); padding: 2px 6px; border-radius: 5px; }
+.prov-quote { margin: 5px 0 0; font: 400 12.5px/1.55 var(--sans); color: var(--ink-2); font-style: italic; }
+.prov-src { display: inline; margin-left: 4px; font-style: normal; font-weight: 600; color: var(--coral-ink); text-decoration: none; }
+.prov-src:hover { text-decoration: underline; }
+.prov-none { margin: 5px 0 0; font: 400 12px/1.5 var(--sans); color: var(--muted); }
+
+/* ---- approval card: the sourced reasons this proposal is held ---- */
+.appr-cites { margin: 12px 0 2px; padding: 11px 13px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 11px; }
+.appr-cites-head { font: 600 10px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.appr-cites ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.appr-cites li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font: 500 12px/1.35 var(--sans); color: var(--ink-2); }
+.appr-cites a { flex: none; font-weight: 600; color: var(--coral-ink); text-decoration: none; white-space: nowrap; }
+.appr-cites a:hover { text-decoration: underline; }
+
 .eyebrow { font: 600 10.5px/1 var(--mono); letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
 .eyebrow.danger { color: var(--red); }
 
