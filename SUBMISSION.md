@@ -70,12 +70,18 @@ not in the UI.
 
 ## Partner stack — what each one actually does
 
-Four partners, each load-bearing. Remove any one and a feature stops working.
+Five partners, each load-bearing. Remove any one and a feature stops working.
 
 - **Convex** — the whole backend: schema, queries, mutations, actions, the
   scheduler that paces the agent, and the realtime subscriptions that make two
   browsers agree instantly. The agent's transcript lives in Convex, which is
-  what lets a run pause for a human and resume later.
+  what lets a run pause for a human and resume later. **Two people must turn the
+  key on a big release:** votes and presence are ordinary indexed documents
+  (`reviews`, `presence`), every open client updates because its queries re-run,
+  escalation is `ctx.scheduler.runAfter`, and there is **no socket code in the
+  repo** (`convex/quorum.ts`, `convex/lib/quorum.ts`, 25 tests). Verified on
+  production with two attached sessions: the second window moved `0 of 2` →
+  `1 of 2` with no refresh, and the release cleared the card in both.
 - **WorkOS AuthKit** — real auth. Access tokens are validated **server-side** by
   Convex (`convex/auth.config.ts`, customJwt); org and role come from the token,
   so a client cannot grant itself approval rights. Releasing real spend requires
@@ -101,6 +107,12 @@ Four partners, each load-bearing. Remove any one and a feature stops working.
 5. Click **"+ Run scenario"** and reject once more. Interlock drafts a rule in
    the **Trust ledger**; click **"Make it a rule"**, then run again — this time
    it is blocked with no human asked.
+6. **See the realtime for yourself, still with no signup:** on a held release,
+   click **"Copy a link to invite the second reviewer"** and open it in a second
+   window. You are genuinely a
+   second reviewer (identity is per-tab). Vote in one window and watch the other
+   move `0 of 2` → `1 of 2` without a refresh; vote in both and the gate opens
+   in both at once.
 
 Prefer not to spend an LLM call? **"+ Run scenario"** runs the same thing
 deterministically, side by side with an unguarded agent that wires the money.
@@ -115,9 +127,10 @@ deterministically, side by side with an unguarded agent that wires the money.
   believing the agent's own risk rating 7/20, a $10,000 threshold 10/20. False
   holds count as failures alongside missed fraud, and the two cases Interlock
   still gets wrong are named in the Proof panel.
-- 50 automated tests (`npm test`, convex-test) covering authorization, the
-  trust ledger, Replay, report scrubbing, and the trap set — including that one visitor's data never reaches
-  another's browser. CI runs lint + tests + build on every push.
+- 94 automated tests (`npm test`, convex-test) covering authorization, in-app
+  role grants, the two-key quorum, the trust ledger, Replay, report scrubbing,
+  and the trap set — including that one visitor's data never reaches another's
+  browser. CI runs lint + tests + build on every push.
 - Per-visitor sandboxes: two judges opening the URL at once never collide, and
   one visitor's Reset cannot wipe a run another is watching.
 - The public live-agent button is rate-limited server-side before any paid call,

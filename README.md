@@ -116,7 +116,7 @@ it ever reaches zero, suspect the trap set was bent to fit the rule.
 | Reports never carry identity | 7 tests scrub emails, JWTs, auth codes, click crumbs (`tests/scrub.test.ts`) |
 | A client cannot grant itself approval | 10 tests: unauthenticated, cross-org and non-approver `decide` all refused (`tests/authz.test.ts`) |
 | An in-app grant cannot escalate to admin | 16 tests: a granted approver still cannot grant, `role: "admin"` is rejected by the validator, cross-org revoke by id is refused (`tests/members.test.ts`) |
-| Two people must agree before a big release | 24 tests: one vote is not quorum, the same reviewer voting twice is still one vote, one rejection stops it outright, the threshold ignores the agent's self-rating (`tests/quorum.test.ts`) |
+| Two people must agree before a big release | 25 tests: one vote is not quorum, the same reviewer voting twice is still one vote, one rejection stops it outright, the threshold ignores the agent's self-rating (`tests/quorum.test.ts`) |
 | Nothing a visitor can call wipes another org | 3 tests: Reset clears only the caller's own runs, policies and trust signals; the deployment-wide wipe is `internalMutation` and is refused at the wire (`tests/authz.test.ts`) |
 | The gate's latency is real, not estimated | Measured in the Convex action and sent to Sentry as spans. A recorded run: `agent.startRun` 7.86s, `gen_ai.invoke_agent` 7.40s, `gen_ai.execute_tool` 361ms (`convex/lib/sentry.ts`) |
 | The site is Convex, not a web host | Served from `*.convex.site` by the static-hosting component |
@@ -184,7 +184,7 @@ Register your app's URL under **WorkOS → Redirects**.
 Checks:
 
 ```bash
-npm test     # 66 tests: authorization, role grants, trust ledger, Replay, scrubbing, the trap set
+npm test     # 94 tests: authorization, role grants, quorum, trust ledger, Replay, scrubbing, the trap set
 npm run lint
 npm run build
 npx convex run proof:score     # the Proof table, from your own deployment

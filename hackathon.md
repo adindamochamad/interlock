@@ -10,12 +10,12 @@
 - **Convex deployment:** https://harmless-goat-127.convex.cloud (**production**; the live URL is served by it)
 - **Components:** @listeningkit/treg, @convex-dev/static-hosting (two Convex components)
 - **Agent framework:** Mastra (`@mastra/core`) running Anthropic Claude inside a Convex Node action, with human-in-the-loop tool approval wired to Convex
-- **Partner stack:** convex, workos, treg, mastra
-- **Convex features:** schema, indexes, reactive queries, mutations, scheduled functions, RBAC-gated mutations, server-side auth (customJwt), a registered component, actions, Node actions (the Mastra agent loop), a learned-policy engine enforced inside a mutation, convex-test unit tests (23)
+- **Partner stack:** convex, workos, treg, mastra, sentry (5)
+- **Convex features:** schema, indexes, reactive queries, mutations, scheduled functions, RBAC-gated mutations, server-side auth (customJwt), two registered components, actions, Node actions (the Mastra agent loop), a learned-policy engine enforced inside a mutation, a two-key quorum with live presence built from indexed documents (no socket code), convex-test unit tests (94)
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
 - **AI models:** Anthropic Claude (`claude-sonnet-5-6`) via Mastra — a real LLM agent decides when to request human approval; no scripted decisions on the LIVE path
 - **Started:** 2026-12-23T13:03:00Z
-- **Last updated:** 2026-12-27T17:00:00Z
+- **Last updated:** 2026-12-30T03:40:00Z
 
 ## Partner evidence
 
@@ -32,6 +32,17 @@
 - **Proof (the gate is scored, not asserted):** `convex/lib/trapSet.ts` holds 20 payment batches whose answers were committed **before** the evaluator existed; `convex/lib/verdict.ts` decides from verifiable fields only and never from the model's self-reported risk, which is reachable by whoever wrote the invoice. Interlock scores **18/20** against **7/20** for believing the agent's own rating and **10/20** for a $10,000 threshold, with false holds counted as failures alongside missed fraud. The two cases Interlock still gets wrong are listed in the UI (`convex/lib/score.ts`, `convex/proof.ts`, `tests/proof.test.ts`, `src/App.tsx`)
 
 ## Log
+
+### 2026-12-30 - the papers still described a four-partner app, and the served HTML was worse
+A staleness sweep before touching any feature, because a wrong claim costs more than a missing one and the submission documents are what a judge reads first. Everything below was verified by grep against the files and by `curl` against the deployed site, not from memory:
+
+- **The `<meta name="description">` served to every judge named three partners** — "Convex + WorkOS + Treg" — written before Mastra and Sentry existed. This is the one piece of drift that is invisible from inside the repo and visible to every crawler, link preview and reviewer who reads the tab. It now leads with what is at stake instead of with the architecture.
+- **`SUBMISSION.md` said "Four partners, each load-bearing" directly above a list of five**, and **never once mentioned the quorum** — the most Convex-specific thing this app does was absent from the document used to fill in the form. Both fixed, plus a sixth step in the 60-second judge script that walks through inviting a second reviewer with no signup.
+- **Three test counts were stale in three different places:** `README.md` claimed 66 total (actual **94**) and 24 quorum tests (actual **25**); `SUBMISSION.md` claimed 50. The header here claimed 23 and "a registered component" when there are two.
+
+The lesson that generalises: the counts and partner lists that live in prose are **derived values with no build step to recompute them**, so every feature commit silently invalidates them somewhere. Checking them is `grep -c` per partner per document and one `npm test`; the cost of not checking is a judge finding the contradiction first.
+
+One claim was checked against the code before it was written, rather than after: the new judge step says to click **"Copy a link to invite the second reviewer"**, which is the literal label at `src/App.tsx:224`. Had it said "invite link" generically, a judge would have hunted for a button that does not exist under that name.
 
 ### 2026-12-30 - the video now shows the quorum, because a criterion you only touch is a criterion you lose
 Yesterday's cut was finished before quorum existed, so the submission's most Convex-specific feature appeared nowhere in the artefact a judge watches. The gap was not "the video is stale" — it was that the contest's central criterion, **realtime**, was something the video *mentioned* and never *proved*.
