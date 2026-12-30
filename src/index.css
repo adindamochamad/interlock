@@ -476,10 +476,58 @@ body {
 .quorum-count { font: 500 12.5px/1 var(--sans); color: var(--muted); }
 .quorum-count b { font: 700 16px/1 var(--sans); color: var(--ink); }
 .quorum-why { margin: 0 0 10px; font: 500 12.5px/1.5 var(--sans); color: var(--ink-2); }
-/* one dot per required approval: the state readable without reading a number */
-.quorum-dots { display: flex; gap: 7px; margin-bottom: 11px; }
-.qdot { width: 34px; height: 6px; border-radius: 99px; background: var(--line); }
-.qdot-on { background: var(--green, #1E7A49); }
+/* ---- the two-key gate ----
+   An interlock is two keys turned at once. The old two dots stated that rule;
+   these draw it, so a reviewer who turns one key can SEE the other slot still
+   sitting open and know instantly why nothing moved. */
+.keygate { margin: 4px 0 13px; }
+.keygate-row { display: flex; align-items: center; gap: 12px; }
+
+.keyslot { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 86px; }
+.kg-face { width: 56px; height: 56px; display: block; }
+.kg-ring { fill: var(--surface-2); stroke: var(--line-2); stroke-width: 2; transition: fill 0.3s, stroke 0.3s; }
+.kg-plate { fill: var(--card); stroke: var(--line); stroke-width: 1.5; transition: fill 0.3s, stroke 0.3s; }
+
+/* The key itself. The 90° turn is applied as an SVG transform ATTRIBUTE in
+   App.tsx, because a CSS transform on an SVG <g> is a silent no-op in older
+   engines; this transition animates it where the engine does support it, and
+   the key still renders turned where it does not. */
+.kg-key {
+  fill: var(--faint);
+  transition: transform 0.45s cubic-bezier(0.34, 1.4, 0.5, 1), fill 0.3s;
+}
+.ks-turned .kg-key { fill: var(--green-ink); }
+.ks-turned .kg-ring { fill: var(--green-soft); stroke: var(--green); }
+.ks-turned .kg-plate { stroke: var(--green); }
+.ks-you .kg-ring { stroke-width: 2.5; }
+.ks-stopped .kg-key { fill: var(--red); }
+.ks-stopped .kg-ring { fill: var(--red-soft); stroke: var(--red); }
+.ks-empty .kg-ring { stroke-dasharray: 4 5; }
+
+.kg-name { font: 600 10.5px/1.2 var(--mono); letter-spacing: 0.03em; color: var(--muted); text-align: center; }
+.ks-turned .kg-name { color: var(--green-ink); }
+.ks-stopped .kg-name { color: var(--red); }
+
+/* The latch between the two cylinders: a bolt that only retracts when both
+   keys are turned. Shut by default — the safe state is the resting state. */
+.kg-latch { flex: 1; height: 10px; position: relative; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+.kg-bolt {
+  position: absolute; inset: 1px auto 1px 1px; width: calc(100% - 2px);
+  border-radius: 99px; background: var(--line-2);
+  transform-origin: left center; transition: transform 0.5s ease 0.15s, background 0.4s;
+}
+.kg-open .kg-bolt { transform: scaleX(0.12); background: var(--green); }
+.kg-open .kg-latch { border-color: var(--green); background: var(--green-soft); }
+.kg-stopped .kg-bolt { background: var(--red); }
+.kg-stopped .kg-latch { border-color: var(--red); background: var(--red-soft); }
+
+.kg-caption { margin: 10px 0 0; font: 500 12.5px/1.5 var(--sans); color: var(--ink-2); }
+.kg-open .kg-caption { color: var(--green-ink); font-weight: 600; }
+.kg-stopped .kg-caption { color: var(--red); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  .kg-key, .kg-bolt { transition: none; }
+}
 .quorum-votes { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 .quorum-votes li { display: flex; gap: 8px; align-items: center; font: 500 12.5px/1 var(--sans); color: var(--ink-2); }
 .qv { width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; color: #fff; }

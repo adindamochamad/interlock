@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "
 import { useQuery, useMutation, useAction } from "convex/react";
 import { useAuth } from "@workos-inc/authkit-react";
 import { api } from "../convex/_generated/api";
-import type { Doc } from "../convex/_generated/dataModel";
+import type { Doc, Id } from "../convex/_generated/dataModel";
 import { report, traceHeader } from "./lib/reporting";
 import { reviewer, shareLink } from "./lib/reviewer";
 
@@ -118,6 +118,95 @@ function Feed({ events }: { events: Doc<"events">[] }) {
   );
 }
 
+/* ---------------- the two-key gate ---------------- */
+// An interlock, the physical thing this product is named after, is a two-key
+// mechanism: two people turn their keys and only then does the circuit close.
+// One person turning theirs achieves nothing, on purpose — that is the whole
+// safety property, and it is exactly what `convex/lib/quorum.ts` implements.
+//
+// The feature shipped as two dots and a counter, which described the rule
+// without ever showing it. This draws it: two cylinders, each turning 90° when
+// its reviewer votes, and a latch between them that only retracts when both
+// are turned. A reviewer who turns one key sees the second slot sitting empty
+// and understands immediately why nothing happened.
+//
+// The state is read, never invented — slots are filled from the vote list in
+// the order the votes landed, so the picture cannot disagree with the tally
+// that actually governs the release.
+/** How far each cylinder is turned, about its own centre. */
+const KEY_TURN: Record<string, string | undefined> = {
+  empty: undefined,
+  turned: "rotate(90 32 32)",
+  stopped: "rotate(-18 32 32)",
+};
+
+function TwoKeyGate({
+  required, votes, myLabel,
+}: {
+  required: number;
+  votes: { label: string; decision: "approve" | "reject" }[];
+  myLabel: string;
+}) {
+  const approvals = votes.filter((v) => v.decision === "approve");
+  const rejected = votes.some((v) => v.decision === "reject");
+  const open = !rejected && approvals.length >= required;
+
+  const slots = Array.from({ length: required }, (_, i) => approvals[i] ?? null);
+
+  // Derived from the counts, never a stored sentence: a hardcoded outcome
+  // line starts lying the moment another flow reuses this component.
+  const caption = rejected
+    ? "Stopped — one rejection is enough. A second key was never needed to say no."
+    : open
+      ? `Both keys turned — the gate is open, and the audit row names ${approvals.map((a) => a.label).join(" + ")}.`
+      : approvals.length === 0
+        ? "No key turned. The money stays where it is."
+        : `${approvals.length} of ${required} keys turned — and nothing happens. That is the point: the gate needs the other one.`;
+
+  return (
+    <div className={`keygate ${open ? "kg-open" : ""} ${rejected ? "kg-stopped" : ""}`}>
+      <div className="keygate-row">
+        {slots.map((v, i) => {
+          const state = rejected ? "stopped" : v ? "turned" : "empty";
+          return (
+            <Fragment key={i}>
+              {i > 0 && (
+                <span className="kg-latch" aria-hidden>
+                  <span className="kg-bolt" />
+                </span>
+              )}
+              <div className={`keyslot ks-${state} ${v && v.label === myLabel ? "ks-you" : ""}`}>
+                <svg viewBox="0 0 64 64" className="kg-face" aria-hidden>
+                  <circle cx="32" cy="32" r="29" className="kg-ring" />
+                  <circle cx="32" cy="32" r="23" className="kg-plate" />
+                  {/* The turn is an SVG transform ATTRIBUTE, not a CSS rule.
+                      A CSS `transform` on an SVG <g> is silently a no-op in
+                      older engines — verified here by setting it inline and
+                      reading back the identity matrix, which rules out
+                      specificity and leaves the renderer. The attribute form
+                      is understood by every engine, and browsers that do
+                      support CSS transforms still animate it through the
+                      transition declared on .kg-key. */}
+                  <g className="kg-key" transform={KEY_TURN[state]}>
+                    <circle cx="32" cy="23" r="6.5" className="kg-bow" />
+                    <rect x="29.6" y="27" width="4.8" height="21" rx="2.2" className="kg-blade" />
+                    <rect x="34.4" y="37" width="6" height="3.4" rx="1.3" className="kg-tooth" />
+                    <rect x="34.4" y="42.5" width="4.4" height="3.2" rx="1.3" className="kg-tooth" />
+                  </g>
+                </svg>
+                <span className="kg-name">
+                  {v ? `${v.label}${v.label === myLabel ? " (you)" : ""}` : `Key ${i + 1} · open`}
+                </span>
+              </div>
+            </Fragment>
+          );
+        })}
+      </div>
+      <p className="kg-caption">{caption}</p>
+    </div>
+  );
+}
+
 /* ---------------- quorum ---------------- */
 // Two-person release, live. This is the panel that is genuinely hard to build
 // without Convex: votes and presence are ordinary documents, and every open
@@ -172,11 +261,11 @@ function Quorum({
         This one needs a second approver — {state.reason}. One rejection stops it on its own.
       </p>
 
-      <div className="quorum-dots">
-        {Array.from({ length: state.required }).map((_, i) => (
-          <span key={i} className={`qdot ${i < state.approvals ? "qdot-on" : ""}`} />
-        ))}
-      </div>
+      <TwoKeyGate
+        required={state.required}
+        votes={state.votes}
+        myLabel={me.label}
+      />
 
       {!!state.votes.length && (
         <ul className="quorum-votes">
@@ -363,8 +452,42 @@ function GuardedPanel({ run, authed, canApprove, onSignIn, live, sandboxId }: {
       </header>
       <FlowMap nodes={flowFor(run, events, pending)} />
       {pending && <Approval proposal={pending} authed={authed} canApprove={canApprove} onSignIn={onSignIn} sandboxId={sandboxId} />}
+      {!pending && <ResolvedKeys proposals={proposals} />}
       <div className="panel-feed"><span className="eyebrow">Live feed</span><Feed events={events} /></div>
     </section>
+  );
+}
+
+// The payoff frame, kept on screen.
+//
+// Turning the second key releases the proposal, which unmounts the approval
+// card — so the one moment the whole metaphor exists for, both keys turned and
+// the bolt pulled back, was rendering for a few hundred milliseconds and then
+// vanishing. Nobody reviewing this product would ever have seen it.
+//
+// So the gate stays, in its final state, on the decided proposal. It reads the
+// same votes from the same query; nothing is replayed or re-created.
+function ResolvedKeys({ proposals }: { proposals: Doc<"proposals">[] }) {
+  const decided = proposals
+    .filter((p) => p.status !== "pending")
+    .sort((a, b) => b._creationTime - a._creationTime)[0];
+  if (!decided) return null;
+  return <QuorumOutcome proposalId={decided._id} />;
+}
+
+function QuorumOutcome({ proposalId }: { proposalId: Id<"proposals"> }) {
+  const state = useQuery(api.quorum.state, { proposalId });
+  const me = useMemo(() => reviewer(), []);
+  // Only proposals that actually needed two keys have a two-key story to tell.
+  if (!state || state.required < 2 || !state.votes.length) return null;
+  return (
+    <div className="quorum quorum-done">
+      <div className="quorum-head">
+        <span className="quorum-eyebrow">Two-person release</span>
+        <span className="quorum-count"><b>{state.approvals}</b> of {state.required}</span>
+      </div>
+      <TwoKeyGate required={state.required} votes={state.votes} myLabel={me.label} />
+    </div>
   );
 }
 
