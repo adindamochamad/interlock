@@ -1,6 +1,7 @@
 import { internalMutation } from "./_generated/server";
 import { v } from "convex/values";
-import type { Id } from "./_generated/dataModel";
+import { RateLimiter, HOUR, DAY } from "@convex-dev/rate-limiter";
+import { components } from "./_generated/api";
 
 // DB helpers for the Node (Mastra) agent action, which cannot touch the DB
 // directly. The action calls these via ctx.runMutation.
@@ -25,49 +26,48 @@ export const createRun = internalMutation({
   },
 });
 
-// Cap LIVE-agent usage before any (paid) Claude call. Two windows:
+// Cap LIVE-agent usage before any (paid) Claude call. Two limits:
 //  - a global daily budget (protects the shared Anthropic key), and
-//  - a per-browser hourly cap (so one visitor can't monopolise it).
+//  - a per-browser allowance (so one visitor can't monopolise it).
 // Returns { ok:false, reason } when over — the action then skips Claude.
+//
+// This used to be a `rateLimits` table plus a hand-written windowing loop.
+// It worked, but it reimplemented something Convex ships as a component, and
+// it had a real bug the component does not: the loop checked BOTH limits and
+// then wrote BOTH counters, so a request rejected by the second limit had
+// already been counted against the first on a previous pass — and because the
+// reservation was not tied to the caller's transaction, a run that failed
+// afterwards still burned its budget. `rateLimiter.limit` is transactional:
+// if the surrounding mutation throws, the token comes back.
+//
+// `token bucket` rather than `fixed window` for the per-visitor limit, so a
+// judge who runs the agent twice in a minute is not then locked out for an
+// hour by a window boundary they cannot see; unused allowance accumulates up
+// to `capacity`.
+const limiter = new RateLimiter(components.rateLimiter, {
+  /** The shared Anthropic key's daily ceiling, across every visitor. */
+  agentGlobalDaily: { kind: "fixed window", rate: 60, period: DAY },
+  /** One visitor's allowance: ~4 an hour, up to 4 back to back. */
+  agentPerVisitor: { kind: "token bucket", rate: 4, period: HOUR, capacity: 4 },
+});
+
+const OVER_GLOBAL =
+  "The public demo's daily AI budget is used up. Run the scripted scenario — it shows the same outcome instantly.";
+const OVER_VISITOR =
+  "You've run the LIVE agent a few times — give it a minute, or use the scripted scenario.";
+
 export const reserveAgentRun = internalMutation({
   args: { orgId: v.string() },
   handler: async (ctx, { orgId }) => {
-    const now = Date.now();
-    const checks = [
-      {
-        key: "agent:global",
-        windowMs: 24 * 60 * 60 * 1000,
-        limit: 60,
-        reason:
-          "The public demo's daily AI budget is used up. Run the scripted scenario — it shows the same outcome instantly.",
-      },
-      {
-        key: `agent:${orgId}`,
-        windowMs: 60 * 60 * 1000,
-        limit: 4,
-        reason:
-          "You've run the LIVE agent a few times — give it a minute, or use the scripted scenario.",
-      },
-    ];
-    const staged: { id: Id<"rateLimits"> | null; key: string; windowStart: number; count: number }[] = [];
-    for (const c of checks) {
-      const existing = await ctx.db
-        .query("rateLimits")
-        .withIndex("by_key", (q) => q.eq("key", c.key))
-        .unique();
-      let windowStart = existing?.windowStart ?? now;
-      let count = existing?.count ?? 0;
-      if (now - windowStart > c.windowMs) {
-        windowStart = now;
-        count = 0;
-      }
-      if (count >= c.limit) return { ok: false, reason: c.reason };
-      staged.push({ id: existing?._id ?? null, key: c.key, windowStart, count });
-    }
-    for (const s of staged) {
-      if (s.id) await ctx.db.patch(s.id, { windowStart: s.windowStart, count: s.count + 1 });
-      else await ctx.db.insert("rateLimits", { key: s.key, windowStart: s.windowStart, count: s.count + 1 });
-    }
+    // Per-visitor first: a visitor who is over their own allowance must not
+    // consume a token from the shared daily budget on their way to being
+    // refused. The old ordering did exactly that.
+    const mine = await limiter.limit(ctx, "agentPerVisitor", { key: orgId });
+    if (!mine.ok) return { ok: false, reason: OVER_VISITOR };
+
+    const shared = await limiter.limit(ctx, "agentGlobalDaily");
+    if (!shared.ok) return { ok: false, reason: OVER_GLOBAL };
+
     return { ok: true, reason: "" };
   },
 });

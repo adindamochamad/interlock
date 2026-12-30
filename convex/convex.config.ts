@@ -2,6 +2,7 @@ import { defineApp } from "convex/server";
 import { v } from "convex/values";
 import treg from "@listeningkit/treg/convex.config";
 import staticHosting from "@convex-dev/static-hosting/convex.config";
+import rateLimiter from "@convex-dev/rate-limiter/convex.config.js";
 
 // The secrets this backend may read. Values live only in the Convex deployment
 // (`npx convex env set`), never in this repository. Every key is optional so a
@@ -36,5 +37,14 @@ app.use(staticHosting, { httpPrefix: "/" });
 // the app's environment, so the deployment's TREG_TOKEN must be bound into the
 // component here. It exposes spend-capped tool execution + an audit ledger.
 app.use(treg, { env: { TREG_TOKEN: app.env.TREG_TOKEN } });
+
+// The public "Run LIVE agent" button spends real Anthropic money, so it has
+// always been capped. The cap used to be a `rateLimits` table and a windowing
+// loop written here — correct, but a reimplementation of a problem Convex has
+// already solved properly. The official component does it transactionally
+// (a limit consumed inside a mutation that later fails is rolled back, which
+// the hand-rolled version got wrong), stores state that does not grow with
+// request count, and fails closed.
+app.use(rateLimiter);
 
 export default app;

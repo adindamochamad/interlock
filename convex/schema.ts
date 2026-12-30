@@ -48,13 +48,10 @@ export default defineSchema({
     .index("by_run", ["runId"])
     .index("by_status", ["status"]),
 
-  // Simple windowed counters that cap how often the public LIVE agent can call
-  // the Anthropic API — protects the shared key from runaway cost / rate limits.
-  rateLimits: defineTable({
-    key: v.string(), // "agent:global" or "agent:<orgId>"
-    windowStart: v.number(),
-    count: v.number(),
-  }).index("by_key", ["key"]),
+  // (The LIVE agent's spend caps used to live here as a hand-rolled
+  // `rateLimits` table. They are now the official @convex-dev/rate-limiter
+  // component — see convex/convex.config.ts and convex/agentDb.ts — so the
+  // table is gone rather than left behind as dead schema.)
 
   // THE TRUST LEDGER. Every human decision is a training signal: after two
   // consistent calls on the same tool, Interlock proposes a standing rule so
