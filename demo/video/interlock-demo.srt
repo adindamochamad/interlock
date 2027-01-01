@@ -1,45 +1,183 @@
 1
-00:00:00,400 --> 00:00:15,000
-An AI agent can wire $61,400 to a fraudster with one tool call.
-Approving looks obvious — that's the problem.
+00:00:00,633 --> 00:00:02,533
+An AI agent with a payments tool
 
 2
-00:00:15,400 --> 00:00:29,800
-Interlock is the gate between the agent and the action.
-For anything big enough, two keys turn at the same time.
+00:00:02,600 --> 00:00:05,067
+will pay a convincing fake invoice.
 
 3
-00:00:30,100 --> 00:00:50,000
-$83,900 batch, 14 items. INV-4471 wants $61,400 — 8× vendor norm.
-Bank details changed 3 days ago. Look-alike domain.
+00:00:05,133 --> 00:00:07,033
+And a wire can't be recalled.
 
 4
-00:00:50,100 --> 00:01:08,000
-Claude on Mastra inside a Convex Node action names the 3 signals.
-Safety = 0.03. Hands it to a human.
+00:00:07,867 --> 00:00:09,633
+Same agent, same batch.
 
 5
-00:01:08,100 --> 00:01:21,000
-Voice reason → AssemblyAI transcribes, extracts keywords.
-Reject. Counterfactual stored. Seconds priced.
+00:00:09,700 --> 00:00:11,467
+With no gate, sixty-one thousand
 
 6
-00:01:21,300 --> 00:01:36,000
-Convex binds reviewers + state + rules realtime.
-Treg executes under a human-set ceiling. WorkOS names the 2nd reviewer.
+00:00:11,533 --> 00:00:13,100
+four hundred dollars is gone.
 
 7
-00:01:36,100 --> 00:01:51,600
-Firecrawl: FBI IC3 · WEX · ICAEW — 12 live citations.
-1 signal UNCITED honestly. Sentry catches the gate itself.
+00:00:13,167 --> 00:00:15,867
+Behind Interlock, it waits for a human.
 
 8
-00:01:51,900 --> 00:02:11,900
-2 refusals with overlapping words → drafted standing rule.
-18/20 traps. 135 tests. The gate learns from what it refuses.
+00:00:16,567 --> 00:00:17,767
+Now a live run.
 
 9
-00:02:12,200 --> 00:02:32,500
-Interlock · autonomy you can take back.
-7 partners. 1 mechanism.
-No signup · No fake data · No rubber stamp.
+00:00:17,833 --> 00:00:21,167
+A real Claude agent, on Mastra inside Convex,
+
+10
+00:00:21,233 --> 00:00:24,100
+reads the batch and flags the fraud itself.
+
+11
+00:00:24,167 --> 00:00:25,867
+Changed bank details.
+
+12
+00:00:25,933 --> 00:00:27,300
+A look-alike domain.
+
+13
+00:00:27,367 --> 00:00:29,233
+An amount far above normal.
+
+14
+00:00:30,233 --> 00:00:32,300
+The reviewer says why, out loud.
+
+15
+00:00:40,067 --> 00:00:42,800
+AssemblyAI transcribes it server-side,
+
+16
+00:00:42,867 --> 00:00:45,200
+and the keywords land on the audit trail.
+
+17
+00:00:46,833 --> 00:00:49,233
+Reject, and the money never moves.
+
+18
+00:00:50,267 --> 00:00:52,667
+Replay keeps the branch not taken.
+
+19
+00:00:52,733 --> 00:00:54,433
+What approving would have cost,
+
+20
+00:00:54,500 --> 00:00:56,533
+and the seconds the gate took from a human.
+
+21
+00:00:57,300 --> 00:00:59,633
+Big payments need two keys.
+
+22
+00:00:59,700 --> 00:01:01,800
+Two reviewers, two windows.
+
+23
+00:01:01,867 --> 00:01:03,500
+One approval does nothing.
+
+24
+00:01:03,567 --> 00:01:05,400
+One rejection stops it.
+
+25
+00:01:05,467 --> 00:01:07,933
+Convex keeps both screens in sync,
+
+26
+00:01:08,000 --> 00:01:09,767
+with no socket code of our own.
+
+27
+00:01:10,600 --> 00:01:12,233
+Each partner does one job.
+
+28
+00:01:12,300 --> 00:01:15,333
+Convex holds the state and enforces the rules.
+
+29
+00:01:15,400 --> 00:01:16,867
+Mastra runs the agent.
+
+30
+00:01:17,533 --> 00:01:20,267
+Treg runs real tools under a spend cap,
+
+31
+00:01:20,333 --> 00:01:23,500
+and only a WorkOS-verified approver can release one.
+
+32
+00:01:24,400 --> 00:01:26,600
+Sentry watches the gate itself.
+
+33
+00:01:27,200 --> 00:01:29,300
+The rules cite their sources.
+
+34
+00:01:29,433 --> 00:01:31,067
+Firecrawl pulls public fraud
+
+35
+00:01:31,133 --> 00:01:35,233
+guidance from the FBI, WEX and ICAEW.
+
+36
+00:01:35,300 --> 00:01:37,400
+And where no source actually says it,
+
+37
+00:01:37,467 --> 00:01:39,800
+the signal is marked uncited.
+
+38
+00:01:40,767 --> 00:01:44,233
+Reject the same thing twice, and Interlock proposes a
+
+39
+00:01:44,300 --> 00:01:47,933
+standing rule, built from the words both reasons shared.
+
+40
+00:01:49,233 --> 00:01:51,233
+Confirm it once, and the next request
+
+41
+00:01:51,300 --> 00:01:53,667
+is blocked before anyone is asked.
+
+42
+00:01:55,067 --> 00:01:57,167
+And it's scored, not asserted.
+
+43
+00:01:57,233 --> 00:01:58,900
+Twenty traps, with answers
+
+44
+00:01:58,967 --> 00:02:00,933
+committed before the rule existed.
+
+45
+00:02:01,000 --> 00:02:04,267
+Eighteen right, against seven for trusting the agent.
+
+46
+00:02:04,333 --> 00:02:06,267
+The two it gets wrong stay on screen.

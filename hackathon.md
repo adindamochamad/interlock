@@ -4,7 +4,7 @@
 - **Event:** Build Break
 - **What it does:** Realtime control plane that pauses an autonomous AI agent before a risky tool call (wiring money, deleting production) until a human approves it — then **shows what the other choice would have cost** (Replay stores both branches of every decision, including what the interruption itself cost in human seconds) and **learns from the decision**: two consistent rejections and Interlock proposes a standing rule, which a human confirms once so the agent is stopped up front and nobody is interrupted again. Autonomy is earned and revocable, not hard-coded.
 - **Live app:** https://harmless-goat-127.convex.site (served by Convex itself, via the static-hosting component)
-- **Demo video:** `demo/video/interlock-demo.mp4` (2:32 / 152.7s, 1080p30, burnt-in subtitles; transcript at `demo/video/interlock-demo.srt`) — reshot 2027-01-01 against the current deployment. Opens with the hostile scenario (an AI agent wiring $61,400 to a fraudster), then the live app: the staged $83,900 batch on the first screen, the voice-reason panel on the hero quorum card, the Proof panel's 18/20 scoreboard with its own two failures visible and one signal tagged UNCITED honestly, and a closing card that names all **seven** partners by their one job — Convex binds realtime state, Mastra is the agent held, Treg executes under the ceiling, WorkOS names the second reviewer, Firecrawl supplies the cited guidance, AssemblyAI records the human's reason, Sentry catches the gate itself
+- **Demo video:** `demo/video/interlock-demo.mp4` (2:14 / 134.5s, 1080p30, H.264 + AAC, −16 LUFS, burnt-in captions; transcript at `demo/video/interlock-demo.srt`) — re-cut 2027-01-01 evening with a reproducible Playwright + Remotion + FFmpeg pipeline. Every product shot is real footage of the deployed app: the live Claude agent flagging INV-4471 on its own, a voiced reason transcribed by AssemblyAI, Reject and Replay, two reviewers in two independent sessions recorded at the same moment reaching the two-key decision, a spend-capped Treg call held for a WorkOS approver, Firecrawl-cited rules with uncited signals labelled, two refusals becoming a rule that then blocks the next request, and the 18/20 scoreboard with T10/T13 on screen. On-screen notes say where waiting is sped up and that the reviewer's voice is a sample fed to the microphone; narration is synthetic (edge-tts)
 - **Repo:** https://github.com/adindamochamad/interlock
 - **Frontend:** Convex static hosting (`@convex-dev/static-hosting`), Vite + React 19 — no third-party web host
 - **Convex deployment:** https://harmless-goat-127.convex.cloud (**production**; the live URL is served by it)
@@ -15,7 +15,7 @@
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
 - **AI models:** Anthropic Claude (`claude-sonnet-5-6`) via Mastra — a real LLM agent decides when to request human approval; no scripted decisions on the LIVE path
 - **Started:** 2026-12-23T13:03:00Z
-- **Last updated:** 2027-01-01T13:30:00Z
+- **Last updated:** 2027-01-01T14:40:00Z
 
 ## Partner evidence
 
@@ -34,6 +34,22 @@
 - **Firecrawl (the rule is sourced, not asserted):** a cached crawl of real public payment-fraud guidance — FBI IC3 BEC, WEX, ICAEW — attaches to each signal `verdict.ts` checks the actual sentence a reputable source uses to describe it, with the URL and retrieval time. `convex/lib/citations.ts` does the extraction with keyword matchers over the crawled markdown (so it survives a page rewording), and the honesty rule is enforced in code: a signal no source states comes back **uncited** rather than paraphrased into a false citation — `scope_reduction_text` (an agent quietly narrowing a batch) is exactly that case, since it is a failure mode of agent autonomy the human-fraud literature predates. The crawl is an internal action run from the CLI or scheduler (`firecrawl:refresh`), cached in the `citations` + `crawlRuns` tables, never run per visitor; with no key the Proof panel says the rule is unsourced instead of faking a quote. 8 tests, including the control that `scope_reduction_text` stays uncited across all three sources (`convex/firecrawl.ts`, `convex/lib/citations.ts`, `tests/citations.test.ts`, `src/App.tsx`). Remove Firecrawl and the Proof panel loses its provenance column
 
 ## Log
+
+### 2027-01-01 (late) - demo video re-cut from real multi-take footage
+
+The 2:32 cut from this afternoon narrated features over mostly static scrolling. The new 2:14 cut shows each claim happening on the deployed app, and it was produced by a pipeline that can be re-run (`/home/panca/hackathon-studio`, project `interlock-demo`):
+
+- **Five takes against prod**, each a fresh guest sandbox except `c_ledger`, which continues `a_main`'s session so the trust ledger has two real refusals to learn from:
+  - `a_main`: staged first screen → Reset → LIVE Claude run → voiced reason → Reject → Replay
+  - `b_quorum`: two browser contexts on one `?s=demo:film-…` sandbox, screencast simultaneously; the split screen is one real moment, not two takes cut together
+  - `c_ledger`: second voiced refusal → "Make it a rule" → next run auto-blocked
+  - `d_treg`: spend-capped tool request held for a WorkOS approver
+  - `e_proof`: scoreboard + Firecrawl provenance
+- **Capture** is 2560×1440 (1280-wide layout at 2× zoom), so push-ins crop real pixels rather than upscale.
+- **Timing:** the edit locks recorded events to narration words. Waiting (the Claude run, transcription) is compressed by speed ramps, and the lower thirds say so.
+- **QC:** automated checks passed 13/13 — spec, no black or frozen frames, −16.0 LUFS / −1.5 dBTP, and captions identical to the script word for word. Sampled frames were also reviewed by eye, and three framing defects were fixed before the final render.
+
+Honest limits, also in the video: the reviewer's spoken reasons are a synthetic sample played into Chromium's fake microphone (the AssemblyAI transcription of it is the real prod call). The narration voice is edge-tts. Treg release and WorkOS sign-in are shown as gated, not performed. Sentry appears only in the mechanism diagram, because it has no visitor-facing surface.
 
 ### 2027-01-01 (night) - AssemblyAI was refusing every voice reason on prod; the video pipeline caught it
 

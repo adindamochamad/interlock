@@ -15,7 +15,7 @@ answered.
 [Build log](hackathon.md) ·
 [What is faked](docs/FAKED.md) ·
 [Drop-in `interlock.gate()`](examples/mastra-integration.ts) ·
-[Demo video, 2:32](demo/video/interlock-demo.mp4) — hook, live $83,900 batch with the voice-reason panel on the hero card, Proof 18/20 scoreboard with its own two failures (T10, T13) and one UNCITED signal, closing on all **seven** partners named: Convex · Mastra · Treg · WorkOS · Firecrawl · AssemblyAI · Sentry
+[Demo video, 2:14](demo/video/interlock-demo.mp4) — all real footage from the live deployment: a live Claude agent (Mastra) flags the fraud itself, the reviewer's spoken reason transcribed by AssemblyAI, Reject, Replay's branch not taken, two reviewers in two real sessions reaching the two-key decision in realtime (Convex), a spend-capped Treg tool call waiting on a WorkOS approver, Firecrawl-cited rules with the uncited ones labelled, a learned rule blocking the next request, and the 18/20 scoreboard with its two misses. Narration is synthetic (edge-tts).
 
 Built for [Build Break](https://buildbreak.sh) as **one mechanism — a gate that
 does not trust the agent** — assembled from partners each doing exactly one
