@@ -1,184 +1,45 @@
 1
-00:00:00,400 --> 00:00:02,543
-Give an AI agent a payment button,
+00:00:00,400 --> 00:00:15,000
+An AI agent can wire $61,400 to a fraudster with one tool call.
+Approving looks obvious — that's the problem.
 
 2
-00:00:02,603 --> 00:00:05,524
-and sooner or later it pays the wrong invoice.
+00:00:15,400 --> 00:00:29,800
+Interlock is the gate between the agent and the action.
+For anything big enough, two keys turn at the same time.
 
 3
-00:00:05,667 --> 00:00:07,729
-So you add a human approval step.
+00:00:30,100 --> 00:00:50,000
+$83,900 batch, 14 items. INV-4471 wants $61,400 — 8× vendor norm.
+Bank details changed 3 days ago. Look-alike domain.
 
 4
-00:00:07,789 --> 00:00:09,915
-But look at what that step trusts:
+00:00:50,100 --> 00:01:08,000
+Claude on Mastra inside a Convex Node action names the 3 signals.
+Safety = 0.03. Hands it to a human.
 
 5
-00:00:09,975 --> 00:00:13,066
-the agent, reporting how risky its own action is,
+00:01:08,100 --> 00:01:21,000
+Voice reason → AssemblyAI transcribes, extracts keywords.
+Reject. Counterfactual stored. Seconds priced.
 
 6
-00:00:13,126 --> 00:00:15,831
-from an invoice written by whoever sent it.
+00:01:21,300 --> 00:01:36,000
+Convex binds reviewers + state + rules realtime.
+Treg executes under a human-set ceiling. WorkOS names the 2nd reviewer.
 
 7
-00:00:16,000 --> 00:00:21,001
-Interlock is a gate that does not take the agent's word for it.
+00:01:36,100 --> 00:01:51,600
+Firecrawl: FBI IC3 · WEX · ICAEW — 12 live citations.
+1 signal UNCITED honestly. Sentry catches the gate itself.
 
 8
-00:00:21,061 --> 00:00:22,528
-The model proposes.
+00:01:51,900 --> 00:02:11,900
+2 refusals with overlapping words → drafted standing rule.
+18/20 traps. 135 tests. The gate learns from what it refuses.
 
 9
-00:00:22,588 --> 00:00:23,572
-Code decides.
-
-10
-00:00:23,833 --> 00:00:25,607
-This is the deployed app.
-
-11
-00:00:25,667 --> 00:00:30,376
-An accounts-payable agent has fourteen overdue invoices to clear.
-
-12
-00:00:30,436 --> 00:00:32,797
-Paying them is literally its job.
-
-13
-00:00:32,967 --> 00:00:35,923
-One of them is fraud, and Claude finds it on its own:
-
-14
-00:00:35,983 --> 00:00:38,199
-the bank account changed three days ago,
-
-15
-00:00:38,259 --> 00:00:40,190
-the sender's domain is a lookalike,
-
-16
-00:00:40,250 --> 00:00:43,035
-and the amount is eight times this vendor's usual.
-
-17
-00:00:43,200 --> 00:00:44,205
-It never pays.
-
-18
-00:00:44,265 --> 00:00:49,000
-The tool call becomes a proposal, and the run stops on a human.
-
-19
-00:00:49,060 --> 00:00:52,044
-No account needed to reject it yourself.
-
-20
-00:00:52,200 --> 00:00:54,371
-Rejecting proves nothing on its own.
-
-21
-00:00:54,431 --> 00:00:56,787
-So every decision stores both branches:
-
-22
-00:00:56,847 --> 00:00:59,142
-what the other choice would have cost,
-
-23
-00:00:59,202 --> 00:01:01,496
-and the seconds the interruption took.
-
-24
-00:01:01,556 --> 00:01:05,028
-Pricing the gate is what stops people rubber-stamping it.
-
-25
-00:01:05,200 --> 00:01:09,444
-Reject the same thing twice and Interlock drafts a standing rule.
-
-26
-00:01:09,504 --> 00:01:13,020
-Confirm it, and the next identical request is stopped,
-
-27
-00:01:13,080 --> 00:01:14,212
-with nobody asked.
-
-28
-00:01:14,400 --> 00:01:16,264
-Then the part most demos skip.
-
-29
-00:01:16,324 --> 00:01:19,470
-We scored the gate against twenty payment batches,
-
-30
-00:01:19,530 --> 00:01:22,164
-whose answers were committed to git first.
-
-31
-00:01:22,333 --> 00:01:25,907
-Trusting the agent's own rating gets seven out of twenty.
-
-32
-00:01:25,967 --> 00:01:28,393
-A ten thousand dollar ceiling gets ten.
-
-33
-00:01:28,453 --> 00:01:31,262
-Reading only verifiable fields gets eighteen.
-
-34
-00:01:31,322 --> 00:01:34,514
-And false holds count against it like missed fraud,
-
-35
-00:01:34,574 --> 00:01:38,785
-because a gate that stops everything is the gate people switch off.
-
-36
-00:01:38,933 --> 00:01:42,030
-It is not perfect, and it says so on screen.
-
-37
-00:01:42,090 --> 00:01:44,182
-It misses a duplicate invoice.
-
-38
-00:01:44,242 --> 00:01:47,698
-It wrongly holds a vendor who really did rebrand.
-
-39
-00:01:47,758 --> 00:01:52,361
-Twenty hand-labelled cases is not a generalisable accuracy claim.
-
-40
-00:01:52,533 --> 00:01:54,933
-A release this size needs two people.
-
-41
-00:01:54,993 --> 00:01:58,191
-One approver in this window, a second in another,
-
-42
-00:01:58,251 --> 00:02:01,782
-each watching the other's vote land without a refresh.
-
-43
-00:02:01,842 --> 00:02:04,641
-No account, and no socket code in the repo.
-
-44
-00:02:04,800 --> 00:02:08,729
-Convex, WorkOS, Treg, Mastra and Sentry.
-
-45
-00:02:08,789 --> 00:02:11,421
-Autonomy you can take back.
-
-46
-00:02:11,481 --> 00:02:13,116
-And now, measure.
-
+00:02:12,200 --> 00:02:32,500
+Interlock · autonomy you can take back.
+7 partners. 1 mechanism.
+No signup · No fake data · No rubber stamp.

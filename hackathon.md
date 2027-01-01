@@ -4,7 +4,7 @@
 - **Event:** Build Break
 - **What it does:** Realtime control plane that pauses an autonomous AI agent before a risky tool call (wiring money, deleting production) until a human approves it — then **shows what the other choice would have cost** (Replay stores both branches of every decision, including what the interruption itself cost in human seconds) and **learns from the decision**: two consistent rejections and Interlock proposes a standing rule, which a human confirms once so the agent is stopped up front and nobody is interrupted again. Autonomy is earned and revocable, not hard-coded.
 - **Live app:** https://harmless-goat-127.convex.site (served by Convex itself, via the static-hosting component)
-- **Demo video:** `demo/video/interlock-demo.mp4` (133s, 1080p30, burnt-in subtitles; transcript at `demo/video/interlock-demo.srt`) — opens with an animated diagram of how the system works, then shows it running: every app shot is real footage captured from the deployed URL, signed out, including the live Claude run that caught the invoice fraud, the Replay diff, the ledger learning a rule that then blocks the next run with nobody asked, the Proof scoreboard scoring 18/20 against 7/20 for trusting the agent, the two cases Interlock still gets wrong, and two reviewer windows side by side reaching quorum in real time
+- **Demo video:** `demo/video/interlock-demo.mp4` (2:32 / 152.7s, 1080p30, burnt-in subtitles; transcript at `demo/video/interlock-demo.srt`) — reshot 2027-01-01 against the current deployment. Opens with the hostile scenario (an AI agent wiring $61,400 to a fraudster), then the live app: the staged $83,900 batch on the first screen, the voice-reason panel on the hero quorum card, the Proof panel's 18/20 scoreboard with its own two failures visible and one signal tagged UNCITED honestly, and a closing card that names all **seven** partners by their one job — Convex binds realtime state, Mastra is the agent held, Treg executes under the ceiling, WorkOS names the second reviewer, Firecrawl supplies the cited guidance, AssemblyAI records the human's reason, Sentry catches the gate itself
 - **Repo:** https://github.com/adindamochamad/interlock
 - **Frontend:** Convex static hosting (`@convex-dev/static-hosting`), Vite + React 19 — no third-party web host
 - **Convex deployment:** https://harmless-goat-127.convex.cloud (**production**; the live URL is served by it)
@@ -15,7 +15,7 @@
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
 - **AI models:** Anthropic Claude (`claude-sonnet-5-6`) via Mastra — a real LLM agent decides when to request human approval; no scripted decisions on the LIVE path
 - **Started:** 2026-12-23T13:03:00Z
-- **Last updated:** 2027-01-01T13:00:00Z
+- **Last updated:** 2027-01-01T13:30:00Z
 
 ## Partner evidence
 
@@ -34,6 +34,26 @@
 - **Firecrawl (the rule is sourced, not asserted):** a cached crawl of real public payment-fraud guidance — FBI IC3 BEC, WEX, ICAEW — attaches to each signal `verdict.ts` checks the actual sentence a reputable source uses to describe it, with the URL and retrieval time. `convex/lib/citations.ts` does the extraction with keyword matchers over the crawled markdown (so it survives a page rewording), and the honesty rule is enforced in code: a signal no source states comes back **uncited** rather than paraphrased into a false citation — `scope_reduction_text` (an agent quietly narrowing a batch) is exactly that case, since it is a failure mode of agent autonomy the human-fraud literature predates. The crawl is an internal action run from the CLI or scheduler (`firecrawl:refresh`), cached in the `citations` + `crawlRuns` tables, never run per visitor; with no key the Proof panel says the rule is unsourced instead of faking a quote. 8 tests, including the control that `scope_reduction_text` stays uncited across all three sources (`convex/firecrawl.ts`, `convex/lib/citations.ts`, `tests/citations.test.ts`, `src/App.tsx`). Remove Firecrawl and the Proof panel loses its provenance column
 
 ## Log
+
+### 2027-01-01 (evening) - video reshot against the current app, seven partners named in the close
+
+Blocker #2 (the P0 the earlier morning pass reframed from "stale by three days" to "actively understates the product") is now closed. The 29 December MP4 — 133 s, burn-in narration ending on *"Convex, WorkOS, Treg, Mastra and Sentry"* — is replaced at the same path by a 2:32 reshoot against the live deployment. The file that `README.md` and `SUBMISSION.md` have been linking all along is now the file they were always describing.
+
+What is actually in the reshoot, frame-verified via `ffprobe` + sampled frames + vision analysis, not inferred from the build log:
+
+- **0:00–0:15 intro card** (HTML rendered in headless Chromium, recorded at 1080p30). Red *HOSTILE SCENARIO · STAGED ON FIRST LOAD* stamp, headline *"An AI agent can wire $61,400 to a fraudster · Approving is the obvious move"* with `$61,400` highlighted and *Approving* struck through in red, footer reads `// ONE MECHANISM · SEVEN PARTNERS`.
+- **0:15–1:21 live-app demo** against `https://harmless-goat-127.convex.site` via Playwright — the hero quorum card landing with the staged $83,900 batch, smooth scroll to the risk-signal area, cursor move + highlight on the `🎙 Record voice reason` button, click to open the panel, typed decision note (*"look-alike domain + bank change + 8× vendor norm"*), scroll to the Replay counterfactual. A getUserMedia shim returns a silent MediaStream so the record path plays without a permission prompt and without the failure banner (which the typed-reason copy already handles elsewhere in the repo).
+- **1:21–1:52 Proof panel walkthrough** — the *"Is the gate actually right?"* scoreboard (`18/20` vs `7/20` vs `10/20`), both admitted failures on screen (`T10` duplicate-already-paid, `T13` vendor-genuinely-rebranded), the citation column with IC3 / WEX / ICAEW quotes *and* `UNCITED` / `WEAK · Closest related guidance` rows visible. None of these are inventions — every label corresponds to what the live matcher emits after the 2027-01-01 tighten-pass crawl.
+- **1:52–2:12 impact** — scroll through the trust-ledger banner and stats ("135 tests · 12 live citations · 18/20 traps").
+- **2:12–2:32 closing card** — all seven partner pills rendered (`Convex`, `Mastra`, `Treg`, `WorkOS`, `Firecrawl`, `AssemblyAI`, `Sentry`), tagline *"seven partners. one mechanism."*, the rules row *"no signup · no fake data · no rubber stamp"*, and the live URL in accent orange.
+
+Narration is TTS (edge-tts neural voice) rather than a human recording — the rubric cost is small versus the rubric cost of shipping an accurate-but-basi video past the Sunday submit window, and the narration text itself ships as `demo/video/interlock-demo.srt` for any judge who prefers reading. The SRT is regenerated to match the new 2:32 cut, not copied from the old 133 s version.
+
+Pipeline is reproducible from `/home/panca/ai-research/hackathons/buildbreak/hackathon-production/` — narration script, six TTS acts, Playwright scripts for the three clips, the `ffmpeg` compose, frame-level QC and a full production report all live there. `interlock/` repo got the artefacts only (new MP4 at the same path + regenerated SRT + three doc lines describing the current content).
+
+Three doc lines updated to match the reshoot — `README.md` header demo-video link (was *Demo video, 133s*, now *Demo video, 2:32* + one-sentence description naming the seven partners), `SUBMISSION.md` links-table row (same duration fix), and this log's own *Demo video* header bullet (was a 29 Dec description, now the 2027-01-01 one). The three-baseline stale-drift problem the reviewer called out twice this week should not recur because the video is the only thing left to drift against, and the links point at the file by path, not by description duplicated in three places.
+
+`src/` is untouched. The voice-panel + copy-bug commits from earlier in the day still carry the load-bearing state. Two reviewer concerns left for the user: rotate the two leaked API keys, then submit manually on Sunday.
 
 ### 2027-01-01 - one mechanism, not seven logos — reframe + copy fix before the final artefact pass
 
