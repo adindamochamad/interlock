@@ -16,6 +16,7 @@ import type * as demo from "../demo.js";
 import type * as events from "../events.js";
 import type * as firecrawl from "../firecrawl.js";
 import type * as gate from "../gate.js";
+import type * as lib_assemblyai from "../lib/assemblyai.js";
 import type * as lib_citations from "../lib/citations.js";
 import type * as lib_env from "../lib/env.js";
 import type * as lib_gate from "../lib/gate.js";
@@ -50,6 +51,7 @@ declare const fullApi: ApiFromModules<{
   events: typeof events;
   firecrawl: typeof firecrawl;
   gate: typeof gate;
+  "lib/assemblyai": typeof lib_assemblyai;
   "lib/citations": typeof lib_citations;
   "lib/env": typeof lib_env;
   "lib/gate": typeof lib_gate;

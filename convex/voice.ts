@@ -3,6 +3,7 @@ import { action, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { env } from "./lib/env";
 import { extractKeywords } from "./lib/keywords";
+import { transcriptRequestBody } from "./lib/assemblyai";
 
 /**
  * AssemblyAI, as the thing that PERSISTS the reviewer's reason in their own
@@ -141,7 +142,11 @@ export const transcribe = action({
       const submit = await fetch(`${API}/transcript`, {
         method: "POST",
         headers: { Authorization: key, "Content-Type": "application/json" },
-        body: JSON.stringify({ audio_url: audioUrl, speech_model: "universal" }),
+        // `speech_model` (singular) was deprecated by AssemblyAI and now
+        // returns HTTP 400 — caught on 2027-01-01 by a real-browser run against
+        // prod while every mocked test stayed green. `speech_models` is an
+        // ordered preference list; the provider falls back down it.
+        body: JSON.stringify(transcriptRequestBody(audioUrl)),
       });
       if (!submit.ok) {
         const text = await submit.text();

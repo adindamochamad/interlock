@@ -35,6 +35,14 @@
 
 ## Log
 
+### 2027-01-01 (night) - AssemblyAI was refusing every voice reason on prod; the video pipeline caught it
+
+While validating features for the video re-shoot with a real browser (Playwright Chromium with a file-backed fake microphone playing a spoken reason, so the path is genuine MediaRecorder → Convex storage → AssemblyAI), the voice panel on the hero card came back with: `AssemblyAI refused the job (HTTP 400): The speech_model parameter is deprecated. Use speech_models: [...]`. Partner #7 was dark for every visitor who pressed record, while all 135 tests passed — the voice tests mock the provider and never look at the request body. Earlier today's DOM checks only proved the button *rendered* and that the mic-denied path failed gracefully; none of them completed a real transcription.
+
+Fix: the request body moved to a pure `convex/lib/assemblyai.ts#transcriptRequestBody` that sends `speech_models: ["universal-3-5-pro", "universal-2"]` (ordered preference list, as the provider's error message asks), plus `tests/assemblyai-wire.test.ts` pinning that the deprecated singular field is never sent. 137 tests. Backend deployed to prod, then re-verified the same way: the live panel printed *Transcribed: "Reject. The bank details changed 3 days ago and the invoice came from a lookalike"* with keywords `bank, changed, days, details, invoice, lookalike…` fed to the trust ledger.
+
+Same lesson as the Firecrawl `/v1` → `/v2` drift: a configured key and a rendered control are still not a completed partner call. The pre-submit audit now needs one end-to-end call per partner, not a DOM check.
+
 ### 2027-01-01 (evening) - video reshot against the current app, seven partners named in the close
 
 Blocker #2 (the P0 the earlier morning pass reframed from "stale by three days" to "actively understates the product") is now closed. The 29 December MP4 — 133 s, burn-in narration ending on *"Convex, WorkOS, Treg, Mastra and Sentry"* — is replaced at the same path by a 2:32 reshoot against the live deployment. The file that `README.md` and `SUBMISSION.md` have been linking all along is now the file they were always describing.
