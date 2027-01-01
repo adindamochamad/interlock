@@ -15,7 +15,7 @@
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
 - **AI models:** Anthropic Claude (`claude-sonnet-5-6`) via Mastra — a real LLM agent decides when to request human approval; no scripted decisions on the LIVE path
 - **Started:** 2026-12-23T13:03:00Z
-- **Last updated:** 2027-01-01T20:15:00Z
+- **Last updated:** 2027-01-01T13:00:00Z
 
 ## Partner evidence
 
@@ -34,6 +34,20 @@
 - **Firecrawl (the rule is sourced, not asserted):** a cached crawl of real public payment-fraud guidance — FBI IC3 BEC, WEX, ICAEW — attaches to each signal `verdict.ts` checks the actual sentence a reputable source uses to describe it, with the URL and retrieval time. `convex/lib/citations.ts` does the extraction with keyword matchers over the crawled markdown (so it survives a page rewording), and the honesty rule is enforced in code: a signal no source states comes back **uncited** rather than paraphrased into a false citation — `scope_reduction_text` (an agent quietly narrowing a batch) is exactly that case, since it is a failure mode of agent autonomy the human-fraud literature predates. The crawl is an internal action run from the CLI or scheduler (`firecrawl:refresh`), cached in the `citations` + `crawlRuns` tables, never run per visitor; with no key the Proof panel says the rule is unsourced instead of faking a quote. 8 tests, including the control that `scope_reduction_text` stays uncited across all three sources (`convex/firecrawl.ts`, `convex/lib/citations.ts`, `tests/citations.test.ts`, `src/App.tsx`). Remove Firecrawl and the Proof panel loses its provenance column
 
 ## Log
+
+### 2027-01-01 - one mechanism, not seven logos — reframe + copy fix before the final artefact pass
+
+An external reviewer took another live-URL pass at 19:10 WIB and dropped three soft criticisms the technical work cannot answer: (1) the copy on mic-unavailable banners doubled the "typed reason is still recorded" sentence; (2) README and SUBMISSION were selling *seven partners, all load-bearing* as the headline fact, which — next to three new partners landing in the last four hours of prep — reads uncomfortably like checklist chasing; (3) the Treg card is scrolled past because the 60-second script never routes a judge there, which is costly given only 2 of 42 submissions touch Treg at all.
+
+Fixes, all out of `src/` this time on purpose — the reviewer's warning about a high commit rate near the deadline is the right one, and the earlier voice-panel commit already carries the work.
+
+- **Copy bug.** `src/App.tsx` inner `getUserMedia`-error messages no longer end with their own reassurance sentence; the outer wrapper provides the single `"The typed reason is still recorded on the audit row."`. Verified in the live DOM with a mocked `NotFoundError` — one occurrence of *"still recorded"*, no double period, commit `1431cf0`.
+- **Reframe from seven partners to one mechanism.** `README.md` opening paragraph now leads with *"a gate that does not trust the agent"* and gives each partner **one job** (Convex binds state, Mastra is the agent held, Treg executes beneath the ceiling, WorkOS names the second reviewer, Firecrawl supplies the cited guidance, AssemblyAI records the human's reason, Sentry catches the gate's own failures). A 6-line `interlock.gate()` flavour snippet sits directly under the paragraph. `SUBMISSION.md`'s partner section is now a **mechanism table** instead of a count-the-logos paragraph. Header counts and citation counts synced to 12 live / 135 tests.
+- **Elevate Treg.** 60-second script step 4 now names Treg inline — the agent the judge just rejected was always running beneath a Treg-enforced ceiling the human set, and the script routes them to the "Request tool run" card further down to see the same ceiling on a single-reviewer path. No UI change, a 3-line addition to the step.
+
+Intentionally left for the user's hands: the **video reshoot**. The current MP4 (29 Dec, 133s, 5 partners named in the closing burn-in) is the single biggest drag on the score — Presentation 6.0 while six other categories are 7.5+. I can't narrate it from this session, and attempting a subtitle-only screen recording from headless Chrome isn't obviously faster than the user reshooting from their own machine. The three doc links (README L18, SUBMISSION L70, hackathon.md L7) keep pointing at the stale artefact on purpose — they will become correct the instant the new MP4 lands at the same path, without another doc sync.
+
+Artefacts after this commit: README and SUBMISSION tell a shorter, sharper story; the mic-denied path no longer reads as careless; Treg appears in the judge's path for free. `src/` is not touched. No deploy needed — docs only.
 
 ### 2027-01-01 - the partner-on-a-branch-the-judge-never-walks bug — closing the voice-panel gap, tightening weak citations, rate-limiting the public partner
 

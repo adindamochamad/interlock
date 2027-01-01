@@ -70,14 +70,27 @@ not in the UI.
 | Demo video (133s) | https://github.com/adindamochamad/interlock/blob/main/demo/video/interlock-demo.mp4 |
 | Transcript | https://github.com/adindamochamad/interlock/blob/main/demo/video/interlock-demo.srt |
 
-## Partner stack — what each one actually does
+## Partner stack — one mechanism, assembled from seven partners doing one job each
 
-**Seven partners, all load-bearing** on this deployment. `ASSEMBLYAI_API_KEY`
-and `FIRECRAWL_API_KEY` are both set; the Proof panel shows 13 real citations
-from FBI IC3, WEX and ICAEW (crawl on 2027-01-01), and the reviewer UI accepts
-voice rejections AssemblyAI transcribes into the audit trail. Remove any one
-partner and a feature stops working honestly — dark partners are named as
-"not configured" in the UI (the fail-open pattern), never quietly faked.
+Interlock is **one thing — a gate that does not trust the agent**. The
+surprise isn't the list of partners; it is how tightly each one is tied to a
+single user-visible part of the mechanism. Remove any one of them and a
+judge-facing feature degrades honestly — dark partners are named as "not
+configured" in the UI (the fail-open pattern), never quietly faked.
+`ASSEMBLYAI_API_KEY` and `FIRECRAWL_API_KEY` are both set; the Proof panel
+shows 12 real citations from FBI IC3, WEX and ICAEW (crawl on 2027-01-01);
+every approval card — including the first one a judge sees — offers a voice
+reason AssemblyAI transcribes into the audit trail.
+
+| Partner | Job in the mechanism |
+|---|---|
+| **Convex** | binds reviewers + agent state + learned rules into one realtime document; quorum works across both browsers with no sockets in our code |
+| **Mastra** | the agent being held; drops into someone else's agent via a 95-line `interlock.gate()` (`examples/mastra-integration.ts`) |
+| **Treg** | executes the tool beneath a human-approved spending ceiling — the only thing that actually moves money |
+| **WorkOS** | tells the gate who the second reviewer really is; customJwt verified server-side |
+| **Firecrawl** | supplies the public guidance the gate's rules cite (IC3, WEX, ICAEW) — 12 live citations in the Proof panel |
+| **AssemblyAI** | records the human's reason in their own voice; two overlapping refusals become a learned rule via keyword consensus |
+| **Sentry** | catches the gate itself when it fails (release tagging, source maps, stored IDs on every run) |
 
 - **Convex** — the whole backend: schema, queries, mutations, actions, the
   scheduler that paces the agent, and the realtime subscriptions that make two
@@ -148,6 +161,10 @@ partner and a feature stops working honestly — dark partners are named as
    message explains how to fix it and the typed reason is still recorded.
 4. Click **"Reject — stop the agent"**. The run aborts; $83,900 never moves;
    the spoken reason, keywords and audio reference all live on the audit row.
+   The agent was always running beneath a **Treg**-enforced spending ceiling
+   set by the human — even an approval could not exceed it. Scroll to the
+   **"Request tool run"** card further down to see the same Treg ceiling
+   applied interactively on a single-reviewer action.
 5. Scroll to **Replay** to see what approving would have done, and what the
    decision cost in seconds.
 6. Click **"+ Run scenario"** and reject once more *with voice again* — speak
@@ -174,7 +191,7 @@ deterministically, side by side with an unguarded agent that wires the money.
   believing the agent's own risk rating 7/20, a $10,000 threshold 10/20. False
   holds count as failures alongside missed fraud, and the two cases Interlock
   still gets wrong are named in the Proof panel.
-- 132 automated tests (`npm test`, convex-test) covering authorization, in-app
+- 135 automated tests (`npm test`, convex-test) covering authorization, in-app
   role grants, the two-key gate (including two reviewers who draw the same
   display name), the staged first screen, the trust ledger, Replay, report
   scrubbing, the trap set, the cited-rule extractor (including the honesty

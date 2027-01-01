@@ -17,15 +17,32 @@ answered.
 [Drop-in `interlock.gate()`](examples/mastra-integration.ts) ·
 [Demo video, 133s](demo/video/interlock-demo.mp4)
 
-Built for [Build Break](https://buildbreak.sh) on
-[Convex](https://convex.dev), [WorkOS](https://workos.com),
-[Treg](https://treg.to), [Mastra](https://mastra.ai),
-[Sentry](https://sentry.io), [AssemblyAI](https://assemblyai.com) and
-[Firecrawl](https://firecrawl.dev) — **seven partners, all active** on the live
-deployment (`ASSEMBLYAI_API_KEY` and `FIRECRAWL_API_KEY` are both set, the Proof
-panel shows 12 real citations from FBI IC3, WEX and ICAEW, and every approval
-card — including the first one a judge sees — offers a voice reason the
-reviewer records in-browser and AssemblyAI transcribes server-side).
+Built for [Build Break](https://buildbreak.sh) as **one mechanism — a gate that
+does not trust the agent** — assembled from partners each doing exactly one
+job it is best at: [Convex](https://convex.dev) binds the reviewers, agent
+state and the learned rules into a single realtime document;
+[Mastra](https://mastra.ai) is the agent being held (via a 95-line drop-in
+[`interlock.gate()`](examples/mastra-integration.ts));
+[Treg](https://treg.to) executes the tool beneath a human-approved spending
+ceiling; [WorkOS](https://workos.com) tells the gate who the second reviewer
+really is; [Firecrawl](https://firecrawl.dev) supplies the public guidance the
+gate's rules cite (FBI IC3, WEX, ICAEW — 12 live citations in the Proof panel);
+[AssemblyAI](https://assemblyai.com) records the human's reason in their own
+voice so two overlapping refusals can become a learned rule; and
+[Sentry](https://sentry.io) catches the gate itself when it fails. Remove any
+one and a user-facing feature of the gate degrades honestly — it does not pretend.
+
+A 6-line flavour of how it drops into someone else's agent:
+
+```ts
+// examples/mastra-integration.ts
+import { interlock } from "./interlock-sdk";
+export const pay = createTool({ id: "pay", /* ... */
+  execute: interlock.gate("pay", async ({ context }) => {
+    return await treg.exec({ tool: "pay", args: context });
+  }),
+});
+```
 
 > **Reviewing this?** Start with [two minutes with the app](#two-minutes-with-it),
 > then [the proof](#proof-not-promises), then
