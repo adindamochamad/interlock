@@ -487,16 +487,19 @@ function useVoiceReason(visitorKey: string) {
         err && typeof err === "object" && "name" in err
           ? String((err as { name: unknown }).name)
           : "";
-      let message = "Microphone is unavailable on this device.";
+      // Keep these messages short and end WITHOUT the "typed reason is still
+      // recorded" reassurance — the error banner wraps every message with its
+      // own copy of that sentence, and emitting it here too renders it twice
+      // with a doubled period. One cause, one sentence of reassurance.
+      let message = "microphone is unavailable on this device";
       if (name === "NotAllowedError" || name === "SecurityError") {
         message =
-          "The browser blocked microphone access. Click the mic icon in the address bar to allow it, then press record again. The typed reason is still recorded.";
+          "the browser blocked microphone access — click the mic icon in the address bar to allow it, then press record again";
       } else if (name === "NotFoundError" || name === "OverconstrainedError") {
-        message =
-          "No microphone was found on this device. The typed reason is still recorded.";
+        message = "no microphone was found on this device";
       } else if (name === "NotReadableError") {
         message =
-          "Another app is using the microphone. Close it and try again — the typed reason is still recorded.";
+          "another app is using the microphone — close it and try again";
       }
       setState({ kind: "error", message });
     }
@@ -567,8 +570,8 @@ function VoiceReasonPanel({ voice, disabled }: {
       )}
       {state.kind === "error" && (
         <div>
-          ⚠ Voice transcription failed: {state.message}. The text reason is
-          still recorded.
+          ⚠ Voice transcription failed — {state.message}. The typed reason
+          is still recorded on the audit row.
           <button type="button" className="act act-ghost" onClick={clear}>
             Try again
           </button>
