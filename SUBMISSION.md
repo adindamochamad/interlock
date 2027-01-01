@@ -72,12 +72,11 @@ not in the UI.
 
 ## Partner stack — what each one actually does
 
-Five partners, each load-bearing. Remove any one and a feature stops working.
-A sixth — Firecrawl — is wired into the code as an optional enrichment: when a
-`FIRECRAWL_API_KEY` is set on the deployment it sources the gate's rule from real
-public guidance, and when it isn't the Proof panel says so rather than faking
-citations. This deployment does **not** currently have the key set, so the rule's
-provenance column reads "not configured" and no partner count should include it.
+**Six partners, load-bearing** when `ASSEMBLYAI_API_KEY` is set on the
+deployment; **five + one enrichment** when it is not. Firecrawl is a separate
+optional enrichment. Remove any load-bearing partner and a feature stops
+working honestly — dark partners are named as "not configured" in the UI
+rather than being quietly faked.
 
 - **Convex** — the whole backend: schema, queries, mutations, actions, the
   scheduler that paces the agent, and the realtime subscriptions that make two
@@ -103,6 +102,22 @@ provenance column reads "not configured" and no partner count should include it.
   bundled, so the SDK loads only when configured; reports are scrubbed in the
   browser first (`src/lib/scrub.ts`, 7 tests); each agent run is a transaction
   with a span per step carrying the browser's trace id (`convex/lib/sentry.ts`).
+- **AssemblyAI** — the rejection reason in the reviewer's **own words**. The
+  approval card shows "Record voice reason (optional)" next to the text field;
+  MediaRecorder captures a short blob in the browser, Convex storage holds it,
+  and a Convex action calls AssemblyAI server-side to transcribe. The
+  transcript persists on the `decisions` audit row alongside the audio
+  reference. Deterministic keyword extraction (stopwords stripped, lowercased,
+  sorted — `convex/lib/keywords.ts`) feeds `trustSignals.voiceKeywords`, so two
+  rejections whose voice-reasons share meaningful words produce a **stronger**
+  learned rule: the policy's `keywordConsensus` carries the shared tokens and
+  the rationale names them (*"The voice-reasons agreed on: bank, changed,
+  wrong."*). With no `ASSEMBLYAI_API_KEY` the UI says "voice transcription not
+  configured" and text-only rejections still work — the same fail-open shape
+  as the Sentry DSN query. 10 tests pin the contract including the honesty
+  control: when the two voice-reasons share no meaningful words, the consensus
+  stays empty rather than being fabricated (`convex/voice.ts`,
+  `tests/voice.test.ts`).
 - **Firecrawl (optional enrichment, currently off on this deployment)** — the
   code is wired to crawl real public payment-fraud guidance (FBI IC3, WEX, ICAEW)
   and attach, to each signal `verdict.ts` checks, the actual sentence the source
@@ -146,12 +161,16 @@ deterministically, side by side with an unguarded agent that wires the money.
   believing the agent's own risk rating 7/20, a $10,000 threshold 10/20. False
   holds count as failures alongside missed fraud, and the two cases Interlock
   still gets wrong are named in the Proof panel.
-- 114 automated tests (`npm test`, convex-test) covering authorization, in-app
+- 132 automated tests (`npm test`, convex-test) covering authorization, in-app
   role grants, the two-key gate (including two reviewers who draw the same
   display name), the staged first screen, the trust ledger, Replay, report
-  scrubbing, the trap set, and the cited-rule extractor (including the honesty
-  control: a signal no source states is reported uncited, not fabricated) —
-  including that one visitor's data never reaches another's browser. CI runs
+  scrubbing, the trap set, the cited-rule extractor (including the honesty
+  control: a signal no source states is reported uncited, not fabricated), the
+  `interlock.gate(ctx, action)` wrapper, and the voice-reason contract
+  (transcript + audio reference persist on the decision row, fail-open state is
+  observable, keyword overlap boosts the learned rule, no overlap leaves the
+  consensus empty) — including that one visitor's data never reaches another's
+  browser. CI runs
   lint + tests + build on every push.
 - **Three Convex components**: Treg, static hosting (this site is served by
   Convex itself), and the official rate limiter capping the public agent's

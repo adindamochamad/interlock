@@ -33,6 +33,15 @@ const app = defineApp({
      * rule is unsourced rather than inventing a citation.
      */
     FIRECRAWL_API_KEY: v.optional(v.string()),
+    /**
+     * AssemblyAI transcribes a reviewer's optional voice-reason when they
+     * reject a proposal, so the audit trail carries the words the human
+     * actually said. Read only inside the `voice.transcribe` action; never
+     * bundled. With no key the reviewer UI says "voice transcription not
+     * configured" and the text-only rejection path still works — same fail-open
+     * pattern as FIRECRAWL_API_KEY and SENTRY_DSN.
+     */
+    ASSEMBLYAI_API_KEY: v.optional(v.string()),
   },
 });
 

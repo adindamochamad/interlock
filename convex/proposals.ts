@@ -103,6 +103,16 @@ export const propose = mutation({
   },
 });
 
+/** Voice-reason bundle attached by the reviewer (AssemblyAI in `voice.ts`).
+ *  Every field is optional: no key, no recording, or a failed transcription
+ *  all land here as `undefined` and the text `reason` still records the
+ *  decision — same fail-open shape as Sentry DSN and the Firecrawl key. */
+type VoiceReason = {
+  voiceTranscript?: string;
+  voiceAudioId?: Id<"_storage">;
+  voiceKeywords?: string[];
+};
+
 // Shared outcome writer: records the audit row and resolves the run.
 async function applyDecision(
   ctx: any,
@@ -112,13 +122,23 @@ async function applyDecision(
   actorId: string,
   actorRole: string,
   reason: string | undefined,
+  voice?: VoiceReason,
 ) {
   await ctx.db.patch(proposalId, {
     status: decision === "approve" ? "approved" : "rejected",
     decidedBy: actorId,
     decidedAt: Date.now(),
   });
-  await ctx.db.insert("decisions", { proposalId, decision, actorId, actorRole, reason });
+  await ctx.db.insert("decisions", {
+    proposalId,
+    decision,
+    actorId,
+    actorRole,
+    reason,
+    voiceTranscript: voice?.voiceTranscript,
+    voiceAudioId: voice?.voiceAudioId,
+    voiceKeywords: voice?.voiceKeywords,
+  });
 
   if (decision === "approve") {
     await ctx.db.insert("events", {
@@ -181,6 +201,7 @@ async function applyDecision(
       decision,
       proposal.affectedCount,
       actorId,
+      voice?.voiceKeywords,
     );
     const lesson = await learnFromDecisions(ctx, decidedRun.orgId, proposal.tool);
     if (lesson) {
@@ -220,8 +241,16 @@ export const decide = mutation({
     proposalId: v.id("proposals"),
     decision: v.union(v.literal("approve"), v.literal("reject")),
     reason: v.optional(v.string()),
+    // Optional voice-reason bundle, produced client-side after the reviewer
+    // (a) recorded audio, (b) uploaded it to Convex storage, (c) got it
+    // transcribed by `voice.transcribe`. Skipping any of those steps leaves
+    // the text reason as the sole record — the feature is additive, never
+    // load-bearing on the happy path.
+    voiceTranscript: v.optional(v.string()),
+    voiceAudioId: v.optional(v.id("_storage")),
+    voiceKeywords: v.optional(v.array(v.string())),
   },
-  handler: async (ctx, { proposalId, decision, reason }) => {
+  handler: async (ctx, { proposalId, decision, reason, voiceTranscript, voiceAudioId, voiceKeywords }) => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated — sign in with WorkOS to decide.");
 
@@ -260,7 +289,11 @@ export const decide = mutation({
         : role === orgRole
           ? role
           : `${role} (granted in-app)`;
-    return await applyDecision(ctx, proposal, proposalId, decision, actorId, actorRole, reason);
+    return await applyDecision(ctx, proposal, proposalId, decision, actorId, actorRole, reason, {
+      voiceTranscript,
+      voiceAudioId,
+      voiceKeywords,
+    });
   },
 });
 
@@ -307,8 +340,14 @@ export const demoDecide = mutation({
     proposalId: v.id("proposals"),
     decision: v.union(v.literal("approve"), v.literal("reject")),
     reason: v.optional(v.string()),
+    // Same voice-reason bundle as `decide`. A guest can still record a spoken
+    // reason in the public sandbox — AssemblyAI runs on the deployment, not on
+    // the identity, so the key state is what gates the feature here too.
+    voiceTranscript: v.optional(v.string()),
+    voiceAudioId: v.optional(v.id("_storage")),
+    voiceKeywords: v.optional(v.array(v.string())),
   },
-  handler: async (ctx, { proposalId, decision, reason }) => {
+  handler: async (ctx, { proposalId, decision, reason, voiceTranscript, voiceAudioId, voiceKeywords }) => {
     const proposal = await ctx.db.get(proposalId);
     if (!proposal) throw new Error("Proposal not found");
     if (proposal.status !== "pending") throw new Error("Proposal already decided");
@@ -331,6 +370,7 @@ export const demoDecide = mutation({
       "guest",
       "guest · public demo (not an authorized approver)",
       reason,
+      { voiceTranscript, voiceAudioId, voiceKeywords },
     );
   },
 });

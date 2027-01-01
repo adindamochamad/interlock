@@ -105,6 +105,11 @@ export default defineSchema({
       v.literal("active"), // enforced before any human is asked
     ),
     confirmedBy: v.optional(v.string()),
+    // Tokens shared across the voice-reasons that taught this rule (AssemblyAI
+    // transcribes them in `convex/voice.ts`). Empty when no reviewer recorded a
+    // reason, or when their reasons shared no meaningful words — the rule still
+    // stands on the shape signal, just without the semantic boost.
+    keywordConsensus: v.optional(v.array(v.string())),
   })
     .index("by_org", ["orgId"])
     .index("by_org_tool", ["orgId", "tool"]),
@@ -119,6 +124,12 @@ export default defineSchema({
     decision: v.union(v.literal("approve"), v.literal("reject")),
     affectedCount: v.number(),
     actorId: v.string(),
+    // Deterministic tokens extracted from the reviewer's voice-reason (if they
+    // recorded one). Optional so a rejection with no voice note, or a
+    // deployment without AssemblyAI configured, still records its shape signal.
+    // When present across two rejections, their intersection becomes the
+    // `keywordConsensus` on the learned policy.
+    voiceKeywords: v.optional(v.array(v.string())),
   }).index("by_org_tool", ["orgId", "tool"]),
 
   // THE BRANCH NOT TAKEN. Captured at decision time, because a counterfactual
@@ -156,6 +167,18 @@ export default defineSchema({
     actorId: v.string(),
     actorRole: v.string(), // WorkOS role; only "approver" may decide
     reason: v.optional(v.string()),
+    // The reviewer's optional spoken reason, transcribed by AssemblyAI in
+    // `convex/voice.ts`. Stored on the audit row so a later reader sees the
+    // words the human actually said, not just the text box. When transcription
+    // was skipped (no key) or failed (network), the UI leaves these unset and
+    // the decision still records under `reason` — fail-open, not fabricated.
+    voiceTranscript: v.optional(v.string()),
+    /** Convex storage id for the raw audio blob. Kept so the trail can be
+     *  replayed end-to-end; set only when a recording actually uploaded. */
+    voiceAudioId: v.optional(v.id("_storage")),
+    /** Deterministic keywords extracted from `voiceTranscript` — the same
+     *  tokens that feed `trustSignals.voiceKeywords` for the learned policy. */
+    voiceKeywords: v.optional(v.array(v.string())),
   }).index("by_proposal", ["proposalId"]),
 
   // Realtime activity feed streamed as the agent thinks and acts.

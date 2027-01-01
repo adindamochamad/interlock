@@ -338,6 +338,175 @@ function Quorum({
   );
 }
 
+/* ---------------- voice reason (AssemblyAI) ---------------- */
+/**
+ * A reviewer's optional spoken reason, transcribed by AssemblyAI in
+ * `convex/voice.ts`. The feature is load-bearing on the partner count when the
+ * key is set and vanishes honestly when it is not:
+ *
+ *  - If `voice.config.configured` is false, the record button is disabled and
+ *    the panel says "voice transcription not configured on this deployment" —
+ *    same fail-open pattern as the Firecrawl provenance column and the Sentry
+ *    DSN. Text-only rejections are unchanged.
+ *  - On record, MediaRecorder captures a short audio blob in the browser. We
+ *    ask Convex for an upload URL, POST the blob to it, then call the
+ *    `voice.transcribe` action which hits AssemblyAI server-side. The returned
+ *    transcript + deterministic keywords ride on the decision mutation so the
+ *    audit row and the trust ledger see them in the same transaction.
+ *  - A transcription failure is surfaced in the UI and NEVER faked — "a signal
+ *    no source states is shown uncited rather than faked" is the same rule.
+ */
+type VoicePayload = {
+  voiceTranscript: string;
+  voiceAudioId: Id<"_storage">;
+  voiceKeywords: string[];
+};
+type VoiceState =
+  | { kind: "idle" }
+  | { kind: "recording"; since: number }
+  | { kind: "transcribing" }
+  | { kind: "done"; payload: VoicePayload }
+  | { kind: "error"; message: string };
+
+function useVoiceReason() {
+  const cfg = useQuery(api.voice.config, {});
+  const generateUploadUrl = useMutation(api.voice.generateUploadUrl);
+  const transcribe = useAction(api.voice.transcribe);
+  const [state, setState] = useState<VoiceState>({ kind: "idle" });
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+
+  const configured = cfg?.configured === true;
+
+  async function start() {
+    if (!configured) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunksRef.current = [];
+      const rec = new MediaRecorder(stream);
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
+        setState({ kind: "transcribing" });
+        try {
+          const url = await generateUploadUrl();
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": blob.type },
+            body: blob,
+          });
+          if (!res.ok) throw new Error(`Upload failed: HTTP ${res.status}`);
+          const { storageId } = (await res.json()) as { storageId: Id<"_storage"> };
+          const out = await transcribe({ storageId });
+          if (out.ok) {
+            setState({
+              kind: "done",
+              payload: {
+                voiceTranscript: out.transcript,
+                voiceAudioId: storageId,
+                voiceKeywords: out.keywords,
+              },
+            });
+          } else {
+            setState({ kind: "error", message: out.message });
+          }
+        } catch (err) {
+          setState({
+            kind: "error",
+            message: err instanceof Error ? err.message : "Voice upload failed.",
+          });
+        }
+      };
+      recorderRef.current = rec;
+      rec.start();
+      setState({ kind: "recording", since: Date.now() });
+    } catch {
+      setState({
+        kind: "error",
+        message: "Microphone permission denied or unavailable.",
+      });
+    }
+  }
+
+  function stop() {
+    recorderRef.current?.stop();
+  }
+
+  function clear() {
+    setState({ kind: "idle" });
+  }
+
+  const payload = state.kind === "done" ? state.payload : undefined;
+
+  return { cfg, configured, state, start, stop, clear, payload };
+}
+
+function VoiceReasonPanel({ voice, disabled }: {
+  voice: ReturnType<typeof useVoiceReason>;
+  disabled: boolean;
+}) {
+  const { cfg, configured, state, start, stop, clear } = voice;
+  if (!cfg) return null; // query still loading
+  if (!configured) {
+    return (
+      <p className="appr-note">
+        🎙 <b>Voice reason</b> — voice transcription is not configured on this
+        deployment. The text field above is still recorded on the audit row.
+      </p>
+    );
+  }
+  return (
+    <div className="appr-note">
+      {state.kind === "idle" && (
+        <button
+          type="button"
+          className="act act-ghost"
+          disabled={disabled}
+          onClick={start}
+        >
+          🎙 Record voice reason (optional)
+        </button>
+      )}
+      {state.kind === "recording" && (
+        <button type="button" className="act act-reject" onClick={stop}>
+          ⏹ Stop recording
+        </button>
+      )}
+      {state.kind === "transcribing" && (
+        <span>🎙 Transcribing via AssemblyAI…</span>
+      )}
+      {state.kind === "done" && (
+        <div>
+          <b>🎙 Transcribed:</b> <i>"{state.payload.voiceTranscript}"</i>
+          {state.payload.voiceKeywords.length > 0 && (
+            <div>
+              <small>
+                keywords fed to the trust ledger:{" "}
+                <code>{state.payload.voiceKeywords.join(", ")}</code>
+              </small>
+            </div>
+          )}
+          <button type="button" className="act act-ghost" onClick={clear}>
+            Re-record
+          </button>
+        </div>
+      )}
+      {state.kind === "error" && (
+        <div>
+          ⚠ Voice transcription failed: {state.message}. The text reason is
+          still recorded.
+          <button type="button" className="act act-ghost" onClick={clear}>
+            Try again
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ---------------- approval ---------------- */
 function Approval({
   proposal, authed, canApprove, onSignIn, sandboxId,
@@ -347,6 +516,7 @@ function Approval({
   const castVote = useMutation(api.quorum.vote);
   const me = useMemo(() => reviewer(), []);
   const rule = useQuery(api.quorum.ruleFor, { proposalId: proposal._id });
+  const voice = useVoiceReason();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -362,7 +532,15 @@ function Approval({
     setBusy(true); setError(null);
     try {
       const run = authed ? decide : demoDecide;
-      await run({ proposalId: proposal._id, decision: d, reason: reason || undefined });
+      // A voice-reason is only meaningful on a rejection — the trust ledger
+      // learns only from those — and only when the reviewer actually recorded.
+      const voicePayload = d === "reject" ? voice.payload : undefined;
+      await run({
+        proposalId: proposal._id,
+        decision: d,
+        reason: reason || undefined,
+        ...(voicePayload ?? {}),
+      });
     } catch (e) { setError(e instanceof Error ? e.message : "Decision failed"); }
     finally { setBusy(false); }
   }
@@ -411,6 +589,7 @@ function Approval({
         <>
           <input className="inp" placeholder="decision note (optional)" value={reason}
             onChange={(e) => setReason(e.target.value)} disabled={busy} />
+          <VoiceReasonPanel voice={voice} disabled={busy} />
           <div className="acts">
             <button className="act act-reject" disabled={busy} onClick={() => act("reject")}>
               Reject — stop the agent
@@ -434,6 +613,7 @@ function Approval({
         <>
           <input className="inp" placeholder="decision note (optional)" value={reason}
             onChange={(e) => setReason(e.target.value)} disabled={!canApprove || busy} />
+          <VoiceReasonPanel voice={voice} disabled={!canApprove || busy} />
           <div className="acts">
             <button className="act act-reject" disabled={!canApprove || busy} onClick={() => act("reject")}>Reject</button>
             <button className="act act-approve" disabled={!canApprove || busy} onClick={() => act("approve")}>Approve &amp; release</button>
@@ -1305,7 +1485,7 @@ export default function App() {
 
         <footer className="foot">
           <span><b>Interlock</b> — agent mission control</span>
-          <span>Convex · WorkOS · Treg · Mastra · Sentry — Build Break</span>
+          <span>Convex · WorkOS · Treg · Mastra · Sentry · AssemblyAI — Build Break</span>
         </footer>
       </main>
     </div>

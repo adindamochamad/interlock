@@ -2,6 +2,7 @@ import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { actorOrgOf, isSandbox } from "./authz";
+import { sharedKeywords } from "./lib/keywords";
 
 // ---------------------------------------------------------------------------
 // The trust ledger.
@@ -70,8 +71,16 @@ export async function recordSignal(
   decision: "approve" | "reject",
   affectedCount: number,
   actorId: string,
+  voiceKeywords?: string[],
 ): Promise<void> {
-  await ctx.db.insert("trustSignals", { orgId, tool, decision, affectedCount, actorId });
+  await ctx.db.insert("trustSignals", {
+    orgId,
+    tool,
+    decision,
+    affectedCount,
+    actorId,
+    voiceKeywords,
+  });
 }
 
 /**
@@ -104,17 +113,49 @@ export async function learnFromDecisions(
 
   const minAffected = Math.min(...rejected.map((s) => s.affectedCount));
   const condition = `${tool} affecting ${minAffected.toLocaleString()}+ records`;
+
+  // SEMANTIC BOOST. When two rejections came with voice-reasons that share
+  // meaningful words (AssemblyAI transcribed them, `lib/keywords` extracted
+  // them deterministically), the rule carries that overlap as `keywordConsensus`
+  // and says so in its rationale. It is pure enrichment: the shape signal
+  // (tool + affectedCount) is still what the rule enforces, so a rejection
+  // with no voice-note — or a deployment with no AssemblyAI key set — still
+  // produces the same rule, just without the extra confidence.
+  const rejectedWithVoice = rejected.filter(
+    (s) => s.voiceKeywords && s.voiceKeywords.length > 0,
+  );
+  let consensus: string[] = [];
+  if (rejectedWithVoice.length >= 2) {
+    consensus = rejectedWithVoice
+      .slice(1)
+      .reduce<string[]>(
+        (acc, s) => sharedKeywords(acc, s.voiceKeywords ?? []),
+        rejectedWithVoice[0].voiceKeywords ?? [],
+      );
+  }
+
+  const baseRationale = `You rejected this ${rejected.length}× in a row. Interlock can block it up front so the agent never has to ask again.`;
+  const rationale =
+    consensus.length > 0
+      ? `${baseRationale} The voice-reasons agreed on: ${consensus.join(", ")}.`
+      : baseRationale;
+
   await ctx.db.insert("policies", {
     orgId,
     tool,
     minAffected,
     condition,
     verdict: "auto_block" as const,
-    rationale: `You rejected this ${rejected.length}× in a row. Interlock can block it up front so the agent never has to ask again.`,
+    rationale,
     learnedFrom: rejected.length,
     status: "suggested" as const,
+    keywordConsensus: consensus.length > 0 ? consensus : undefined,
   });
-  return `\u{1f9e0} Pattern learned — you rejected ${condition} ${rejected.length}\u00d7. Interlock suggests making it a standing rule.`;
+  const voiceSuffix =
+    consensus.length > 0
+      ? ` Reviewers agreed on: ${consensus.join(", ")}.`
+      : "";
+  return `\u{1f9e0} Pattern learned — you rejected ${condition} ${rejected.length}\u00d7.${voiceSuffix} Interlock suggests making it a standing rule.`;
 }
 
 /** A human promotes a suggested rule to enforced. */
