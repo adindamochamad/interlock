@@ -144,6 +144,54 @@ Five partners, load-bearing. Remove any one and a feature stops working. A sixth
 
 ---
 
+## Use this gate in your own agent
+
+`interlock.gate(ctx, action)` is the one-function answer to *"how is this
+different from `LangGraph.interrupt()`?"*. LangGraph's interrupt pauses a run.
+Interlock's gate pauses it **and** checks whatever standing rules the team
+has taught **and** writes the audit row **and** runs a two-key quorum when
+the amount is large enough — all from three lines in someone else's
+destructive tool executor, whether that agent is built on Mastra, LangGraph,
+the Vercel AI SDK, or a raw Anthropic call.
+
+```ts
+import { interlock } from "interlock/lib/gate"; // convex/lib/gate.ts
+
+const decision = await interlock.gate(ctx, {
+  org, action: "bank.payments.send", args, reason: "Pay 14 overdue invoices",
+});
+if (decision.status === "rejected") return { blocked: decision.policy };
+if (decision.status === "pending")  return { pending: decision.decisionId };
+await reallyPay(args); // status === "approved"
+```
+
+The return value is `{ status, decisionId, policy? }` where:
+
+- **approved** — a standing rule the team already confirmed covers this
+  shape of action, or (later) a human releasing it. Run your real tool.
+- **rejected** — a standing rule blocked it; `policy.condition` names the
+  rule so you can tell the user *why* instead of showing a generic refusal.
+  **No human was woken.**
+- **pending** — a human must decide. Subscribe `interlock.poll(decisionId)`
+  or poll it in a loop; it flips when the approver hits the button.
+
+The full worked example — a real Mastra `Agent` wiring a `pay_invoices`
+tool through the gate — lives at
+[`examples/mastra-integration.ts`](examples/mastra-integration.ts) and
+type-checks under `examples/tsconfig.json`. The surface is covered by 8
+unit tests in [`tests/gate.test.ts`](tests/gate.test.ts), including the
+two properties that matter most: a learned rule must short-circuit a
+caller without writing a "⏸ awaiting human" event, and a call with no
+identity and no sandbox must throw rather than silently use an implicit
+approver.
+
+The wrapper composes [`convex/proposals.ts`](convex/proposals.ts) and
+[`convex/policies.ts`](convex/policies.ts) — it does not replace them —
+so everything that works in the UI (the trust ledger, Replay, the two-key
+quorum, Sentry traces) works for an external agent's calls too, for free.
+
+---
+
 ## How the gate earns its keep
 
 **Replay — the branch you closed off.** Rejecting proves nothing on its own;

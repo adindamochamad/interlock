@@ -1,0 +1,16 @@
+{
+  "//": "Type-checks the worked examples against the real gate helper. Not run at runtime; used by `tsc -p examples/tsconfig.json`.",
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "allowSyntheticDefaultImports": true,
+    "jsx": "react-jsx"
+  },
+  "include": ["./**/*.ts", "../convex/lib/gate.ts", "../convex/_generated/**/*.d.ts"]
+}

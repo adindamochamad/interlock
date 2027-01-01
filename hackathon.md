@@ -34,6 +34,30 @@
 
 ## Log
 
+### 2027-01-01 - `interlock.gate()`: the one change that turns a dashboard into infrastructure
+
+A week-3 review argued that Interlock is currently *a dashboard*, and a judge asking "how is this different from `LangGraph.interrupt()`?" only has prose to read. That critique is correct the way the product was shaped: the gate's code worked, but the only way to USE it was to run Interlock's own app. A team with a Mastra agent and their own UI had no shorter path than copying half this repo. A partner like that is not going to adopt a dashboard; they are going to adopt a function call they can drop into their own destructive tool executor.
+
+**What shipped.** `convex/gate.ts` + `convex/lib/gate.ts` expose one function — `interlock.gate(ctx, { org, action, args, reason })` — that returns `{ status, decisionId, policy? }`. A Mastra / LangGraph / AI SDK / raw Anthropic agent's destructive tool is now three lines: call the gate, branch on status, poll the handle if it's pending. The wrapper composes `proposals.propose` and `policies.policyFor` instead of reimplementing them, so every feature that works in the Interlock UI — the trust ledger's short-circuit, the audit row, Replay's counterfactual, the two-key quorum, the Sentry trace — works for an external agent's gated calls on the same code path, with no extra wiring.
+
+**Why this is not a framework.** The guardrail I set going in was "one helper file + one example + docs — if I find myself designing a framework, stop and simplify." `convex/lib/gate.ts` is ~115 lines, exports one object (`interlock = { gate, poll }`), and the example at `examples/mastra-integration.ts` is ~90 lines of real Mastra code where the three lines that matter are marked with a comment. No npm package folder, no build split, no new component installation, no rewrite of `proposals.ts` or `policies.ts`. The two existing modules are wrapped, not replaced.
+
+**The property the tests exist to pin.** `tests/gate.test.ts` is 8 tests and two of them are the ones that matter: (1) a learned standing rule must short-circuit a caller *without writing an "⏸ awaiting human" event* — that is literally the difference between a dashboard that routes every call to a human (interrupt()) and infrastructure that enforces what the human already taught, and (2) a call with no identity and no sandbox org must throw with a clear error rather than silently use an implicit approver. Both are the kind of property a later refactor can quietly break, and either regression would make the README's claims untrue.
+
+**What the integration snippet looks like.**
+
+```ts
+const decision = await interlock.gate(ctx, { org, action, args, reason });
+if (decision.status === "rejected") return { blocked: decision.policy };
+if (decision.status === "pending")  return { pending: decision.decisionId };
+```
+
+A judge reading the README and opening `examples/mastra-integration.ts` can see a real Mastra `Agent` with a `pay_invoices` tool wired through that, in ~90 lines. It is the concrete answer to "why not LangGraph": LangGraph's interrupt pauses a run. Interlock's gate pauses it AND checks the standing rules the team taught AND writes the audit row AND runs the two-key quorum when the amount is large — with no UI code needed on the caller's side.
+
+**Compromises for the week.** No `npm publish` (`interlock/lib/gate` is an in-repo import path; another team would either vendor the file or wait for a proper package — called out in the snippet's comment). No change to `api.gate.request`'s authentication policy in signed-in flows beyond "org on the token must equal `org` arg" — in particular, there is no per-tool allowlist of *which* callers may open the gate. That's a day-two conversation with a WorkOS admin surface; today's rule is "anyone who can authenticate into an org can request a gate in that org", which matches how `proposals.propose` already worked via the UI. The gate does not itself decide: `proposals.decide` stays the single writer of `approved`/`rejected` in non-policy paths, so the audit looks the same whether a call came from the React app or from an outside agent. `npm test` passes 132 (was 114 before this change; a parallel change added the voice-reason work, which is independent).
+
+**Deploy note.** The static-hosting `npm run deploy` gate still runs; no Convex runtime wiring changed other than adding two new top-level functions (`gate.request`, `gate.poll`). A `npx convex deploy` step is still required for the new functions to be callable on prod — not bypassed, noted here so the next deploy pass picks it up.
+
 ### 2027-01-01 - the papers outran the deployment: Firecrawl was dark in prod
 
 A week-3 pre-submit audit, run by another agent and reproduced here, caught the same kind of drift this project shipped a judge-proofing pass against two days ago, and it is more expensive than any missing feature: the submission documents claimed a partner that was not actually running on the deployed URL.
