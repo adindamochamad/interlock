@@ -18,8 +18,10 @@ answered.
 
 Built for [Build Break](https://buildbreak.sh) on
 [Convex](https://convex.dev), [WorkOS](https://workos.com),
-[Treg](https://treg.to), [Mastra](https://mastra.ai),
-[Sentry](https://sentry.io) and [Firecrawl](https://firecrawl.dev).
+[Treg](https://treg.to), [Mastra](https://mastra.ai) and
+[Sentry](https://sentry.io). [Firecrawl](https://firecrawl.dev) is wired as an
+optional enrichment; this deployment does not currently have the key set (the
+Proof panel will say so).
 
 > **Reviewing this?** Start with [two minutes with the app](#two-minutes-with-it),
 > then [the proof](#proof-not-promises), then
@@ -129,7 +131,7 @@ it ever reaches zero, suspect the trap set was bent to fit the rule.
 
 ## The partner stack — what each one actually does
 
-Six partners. Remove any one and a feature stops working.
+Five partners, load-bearing. Remove any one and a feature stops working. A sixth — Firecrawl — is wired as an optional enrichment and is **currently off** on this deployment (the Proof panel will say so).
 
 | Partner | What it does in Interlock | Where to look |
 |---|---|---|
@@ -138,7 +140,7 @@ Six partners. Remove any one and a feature stops working.
 | **Treg** | Governed external execution. The agent requests a real third-party call through the Treg Convex component; Interlock holds it, and on release it runs under a **$0.05** ceiling with the receipt logged. | [`convex/treg.ts`](convex/treg.ts) |
 | **Mastra** | The live agent: a Mastra `Agent` running Anthropic Claude with real tools via `createTool`, inside a Convex Node action. Claude decides to ask. | [`convex/agent.ts`](convex/agent.ts) |
 | **Sentry** | The gate reports its own failures — two `catch` blocks here used to swallow a dead API key silently. The DSN is served by the backend, not bundled, so the SDK loads only when configured and a visitor without one downloads nothing. Every report is scrubbed in the browser first. Each agent run is a transaction with a span per step, carrying the browser's trace id. | [`src/lib/reporting.ts`](src/lib/reporting.ts), [`src/lib/scrub.ts`](src/lib/scrub.ts), [`convex/lib/sentry.ts`](convex/lib/sentry.ts) |
-| **Firecrawl** | **Sources the gate's rule instead of asserting it.** A cached crawl of real, public payment-fraud guidance (FBI IC3, WEX, ICAEW) attaches, to each signal `verdict.ts` checks, the actual sentence a reputable source uses and its URL — shown in the Proof panel and on the held card. Signals no source states (the agent silently narrowing a batch) are shown **uncited**, never paraphrased into a false citation. Remove Firecrawl and the Proof panel loses its provenance: the rule goes back to being our opinion. | [`convex/firecrawl.ts`](convex/firecrawl.ts), [`convex/lib/citations.ts`](convex/lib/citations.ts), [`tests/citations.test.ts`](tests/citations.test.ts) |
+| **Firecrawl** *(optional enrichment — **currently off on this deployment**)* | The code is wired to crawl real public payment-fraud guidance (FBI IC3, WEX, ICAEW) and attach, to each signal `verdict.ts` checks, the actual sentence the source uses plus its URL — shown in the Proof panel and on the held card. With no `FIRECRAWL_API_KEY` set, the panel honestly says "not configured" (open the live URL and you will see this) rather than faking citations, and that is the current state. Set the key on the Convex deployment and the provenance column activates without a code change. | [`convex/firecrawl.ts`](convex/firecrawl.ts), [`convex/lib/citations.ts`](convex/lib/citations.ts), [`tests/citations.test.ts`](tests/citations.test.ts) |
 
 ---
 

@@ -10,12 +10,12 @@
 - **Convex deployment:** https://harmless-goat-127.convex.cloud (**production**; the live URL is served by it)
 - **Components:** @listeningkit/treg, @convex-dev/static-hosting, @convex-dev/rate-limiter (three Convex components)
 - **Agent framework:** Mastra (`@mastra/core`) running Anthropic Claude inside a Convex Node action, with human-in-the-loop tool approval wired to Convex
-- **Partner stack:** convex, workos, treg, mastra, sentry, firecrawl (6)
+- **Partner stack:** convex, workos, treg, mastra, sentry (5 load-bearing) · firecrawl is wired as an optional enrichment but is **currently off** on this deployment (no `FIRECRAWL_API_KEY` set); the Proof panel honestly says "not configured". Do not count firecrawl in the partner total until the key is set and a live crawl has been verified — see the 2027-01-01 log entry.
 - **Convex features:** schema, indexes, reactive queries, mutations, scheduled functions, RBAC-gated mutations, server-side auth (customJwt), three registered components, actions, Node actions (the Mastra agent loop), a learned-policy engine enforced inside a mutation, a two-key quorum with live presence built from indexed documents (no socket code), convex-test unit tests (114)
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
 - **AI models:** Anthropic Claude (`claude-sonnet-5-6`) via Mastra — a real LLM agent decides when to request human approval; no scripted decisions on the LIVE path
 - **Started:** 2026-12-23T13:03:00Z
-- **Last updated:** 2026-12-31T09:30:00Z
+- **Last updated:** 2027-01-01T09:00:00Z
 
 ## Partner evidence
 
@@ -33,6 +33,30 @@
 - **Firecrawl (the rule is sourced, not asserted):** a cached crawl of real public payment-fraud guidance — FBI IC3 BEC, WEX, ICAEW — attaches to each signal `verdict.ts` checks the actual sentence a reputable source uses to describe it, with the URL and retrieval time. `convex/lib/citations.ts` does the extraction with keyword matchers over the crawled markdown (so it survives a page rewording), and the honesty rule is enforced in code: a signal no source states comes back **uncited** rather than paraphrased into a false citation — `scope_reduction_text` (an agent quietly narrowing a batch) is exactly that case, since it is a failure mode of agent autonomy the human-fraud literature predates. The crawl is an internal action run from the CLI or scheduler (`firecrawl:refresh`), cached in the `citations` + `crawlRuns` tables, never run per visitor; with no key the Proof panel says the rule is unsourced instead of faking a quote. 8 tests, including the control that `scope_reduction_text` stays uncited across all three sources (`convex/firecrawl.ts`, `convex/lib/citations.ts`, `tests/citations.test.ts`, `src/App.tsx`). Remove Firecrawl and the Proof panel loses its provenance column
 
 ## Log
+
+### 2027-01-01 - the papers outran the deployment: Firecrawl was dark in prod
+
+A week-3 pre-submit audit, run by another agent and reproduced here, caught the same kind of drift this project shipped a judge-proofing pass against two days ago, and it is more expensive than any missing feature: the submission documents claimed a partner that was not actually running on the deployed URL.
+
+**What was true.** The 2026-12-31 entry below is accurate *on its date*: the Firecrawl wiring was shipped, 8 tests pin the honesty rule (`scope_reduction_text` stays uncited), and the UI fails open with "Firecrawl is not configured on this deployment" when no key is set. That code still stands; nothing below is being rewritten.
+
+**What was not true any more.** No `FIRECRAWL_API_KEY` was ever set on either deployment (verified: `npx convex env list --names-only --prod` and `--dev` both return four names, none of them Firecrawl), so the provenance column never activated for a single visitor. Meanwhile `README.md` L141, `SUBMISSION.md`, the `<meta name="description">` served to every judge, and the footer hardcoded in `src/App.tsx` L1308 all named Firecrawl as a load-bearing partner. `hackathon.md`'s own header said "Partner stack (6)". A Firecrawl judge opening the live URL would read "not configured", check the README, and stop trusting the other claims — which are correct. A claim that is wrong costs more than a feature that is missing; this project has a rule about that and shipped it anyway.
+
+**Why the rule did not catch it.** The skill says to grep every partner's name per document whenever a partner ships, and the check was run in 12-30 — but at that point Firecrawl had been introduced and the key had not been requested yet, so "Firecrawl is named in all six docs" was the CORRECT answer and the check passed. The missing dimension was "is this partner actually running on the deployed URL right now", which is an `env list` question, not a grep question. Add that to the pre-submit audit: for every partner named in the submission docs, there must exist a deployment env var or a runtime probe that proves it is active, and either the docs match the probe or the probe wins.
+
+**The fix is a downgrade, not a rewrite.** Everything Firecrawl does in the code still works; it is demoted from "load-bearing" to "optional enrichment, currently off on this deployment" in five judge-facing surfaces:
+
+- `index.html` meta description: `…Mastra, Sentry and Firecrawl` → `…Mastra and Sentry`.
+- `README.md` intro paragraph + partner table row: Firecrawl marked *optional enrichment, currently off*, with a link-safe note a judge reads before opening the live URL.
+- `SUBMISSION.md`: "Six partners, each load-bearing" → "Five partners … A sixth — Firecrawl — is wired as optional enrichment … This deployment does not currently have the key set."
+- `src/App.tsx` L1308 footer string: `Convex · WorkOS · Treg · Mastra · Sentry · Firecrawl` → `Convex · WorkOS · Treg · Mastra · Sentry`.
+- `hackathon.md` header partner stack line (above) plus this entry.
+
+**Reversible on purpose.** No citation code was removed; no test was loosened. `tsc` clean, `npm test` still 114/114, the Proof panel still says "not configured" exactly where it did yesterday. Setting `FIRECRAWL_API_KEY` in the Convex dashboard (prod and dev), running `firecrawl:refresh`, and verifying the provenance column renders as a guest on the live URL is all that stands between this and a genuine six-partner submission — so the upgrade path is documented in `SUBMISSION.md` rather than deleted.
+
+**Also cleaned this pass.** `WORKOS_API_KEY` had been sitting in the dev deployment env since sign-in was first wired, even though `hackathon.md` L270 has said for days that "the unused key should be revoked — an unused credential is pure liability." Removed with `npx convex env remove WORKOS_API_KEY`; dev env is now four names and matches the `no WorkOS API key is used anywhere` claim in the WorkOS partner section.
+
+The 2026-12-30 entry, "the papers still described a four-partner app", is the older cousin of this one. The lesson is the same and it is now in the skill: whenever a partner ships, check that the deployment is ALSO running it, and write the check as `env list` not as `grep`.
 
 ### 2026-12-31 - the gate's rule is now sourced, not asserted (Firecrawl, partner #6)
 Two decided winners used Firecrawl and 10 of 27 Week 3 entries do; breadth decided both finished weeks. But the obvious wiring — crawl the vendor's domain to prove `northwind-logistics.net` is a lookalike of `northwindlogistics.com` — cannot work and would be the worst possible thing for this product: every vendor in the demo is invented, so Firecrawl would return "nothing found" for the real domain and the lookalike alike, and the signal would be fake while *looking* verified.

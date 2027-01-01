@@ -1305,7 +1305,7 @@ export default function App() {
 
         <footer className="foot">
           <span><b>Interlock</b> — agent mission control</span>
-          <span>Convex · WorkOS · Treg · Mastra · Sentry · Firecrawl — Build Break</span>
+          <span>Convex · WorkOS · Treg · Mastra · Sentry — Build Break</span>
         </footer>
       </main>
     </div>

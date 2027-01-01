@@ -72,7 +72,12 @@ not in the UI.
 
 ## Partner stack — what each one actually does
 
-Six partners, each load-bearing. Remove any one and a feature stops working.
+Five partners, each load-bearing. Remove any one and a feature stops working.
+A sixth — Firecrawl — is wired into the code as an optional enrichment: when a
+`FIRECRAWL_API_KEY` is set on the deployment it sources the gate's rule from real
+public guidance, and when it isn't the Proof panel says so rather than faking
+citations. This deployment does **not** currently have the key set, so the rule's
+provenance column reads "not configured" and no partner count should include it.
 
 - **Convex** — the whole backend: schema, queries, mutations, actions, the
   scheduler that paces the agent, and the realtime subscriptions that make two
@@ -98,15 +103,18 @@ Six partners, each load-bearing. Remove any one and a feature stops working.
   bundled, so the SDK loads only when configured; reports are scrubbed in the
   browser first (`src/lib/scrub.ts`, 7 tests); each agent run is a transaction
   with a span per step carrying the browser's trace id (`convex/lib/sentry.ts`).
-- **Firecrawl** — sources the gate's rule instead of asserting it. A cached
-  crawl of real public payment-fraud guidance (FBI IC3, WEX, ICAEW) attaches,
-  to each signal `verdict.ts` checks, the actual sentence a reputable source
-  uses and its URL — shown in the Proof panel and on the held card. A signal no
-  source states (the agent silently narrowing a batch) is shown **uncited**, not
-  paraphrased into a false citation. The crawl is cached in Convex and refreshed
-  from the CLI, never per visitor (`convex/firecrawl.ts`,
-  `convex/lib/citations.ts`, 8 tests). Remove it and the Proof panel loses its
-  provenance.
+- **Firecrawl (optional enrichment, currently off on this deployment)** — the
+  code is wired to crawl real public payment-fraud guidance (FBI IC3, WEX, ICAEW)
+  and attach, to each signal `verdict.ts` checks, the actual sentence the source
+  uses plus its URL — shown in the Proof panel and on the held card. When no
+  `FIRECRAWL_API_KEY` is configured the Proof panel honestly says "not
+  configured" (verify this on the live URL today) rather than faking citations,
+  and that is the current state. The honesty rule is enforced in code: a signal
+  no source states is shown uncited rather than paraphrased into a false
+  citation, and 8 tests pin it (`convex/firecrawl.ts`, `convex/lib/citations.ts`,
+  `tests/citations.test.ts`). Set the key on the deployment and the provenance
+  column activates without a code change; leave it unset and Firecrawl does not
+  count toward the partner stack.
 
 ## How to test it in 60 seconds (for judges, no signup)
 
