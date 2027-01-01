@@ -211,6 +211,15 @@ export default defineSchema({
     reviewerLabel: v.string(),
     decision: v.union(v.literal("approve"), v.literal("reject")),
     at: v.number(),
+    // Optional spoken reason, transcribed by AssemblyAI in `convex/voice.ts`.
+    // Present on either reviewer's row or both; the quorum resolver aggregates
+    // keywords from every REJECT row that carries them to build the learned
+    // rule's `keywordConsensus` — two rejections whose voice-reasons share
+    // meaningful tokens produce a stronger, more confident rule, and one
+    // rejection's transcript is still kept on the audit row for later readers.
+    voiceTranscript: v.optional(v.string()),
+    voiceAudioId: v.optional(v.id("_storage")),
+    voiceKeywords: v.optional(v.array(v.string())),
   })
     .index("by_proposal", ["proposalId"])
     .index("by_proposal_reviewer", ["proposalId", "reviewerId"]),

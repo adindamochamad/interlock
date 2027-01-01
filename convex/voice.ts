@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { action, mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { env } from "./lib/env";
 import { extractKeywords } from "./lib/keywords";
 
@@ -71,7 +72,14 @@ export const generateUploadUrl = mutation({
  * supported there), kept off "use node" for the same reason `firecrawl.ts` is.
  */
 export const transcribe = action({
-  args: { storageId: v.id("_storage") },
+  args: {
+    storageId: v.id("_storage"),
+    // Per-visitor rate-limit key. For signed-in reviewers this is the WorkOS
+    // subject; for guests it is the per-browser-session id that everything
+    // else in the public demo already uses. Pass it explicitly from the
+    // caller — an action cannot read the calling visitor from context.
+    visitorKey: v.string(),
+  },
   returns: v.union(
     v.object({
       ok: v.literal(true),
@@ -80,11 +88,15 @@ export const transcribe = action({
     }),
     v.object({
       ok: v.literal(false),
-      reason: v.union(v.literal("not-configured"), v.literal("failed")),
+      reason: v.union(
+        v.literal("not-configured"),
+        v.literal("rate-limited"),
+        v.literal("failed"),
+      ),
       message: v.string(),
     }),
   ),
-  handler: async (ctx, { storageId }) => {
+  handler: async (ctx, { storageId, visitorKey }) => {
     const key = env("ASSEMBLYAI_API_KEY");
     if (!key) {
       return {
@@ -92,6 +104,25 @@ export const transcribe = action({
         reason: "not-configured" as const,
         message:
           "ASSEMBLYAI_API_KEY is not set on this deployment — the reviewer's typed reason was recorded; the spoken one was not transcribed.",
+      };
+    }
+
+    // Reserve a transcription slot BEFORE touching AssemblyAI. The record
+    // button is public, and without this a single visitor clicking a thousand
+    // times burns the shared partner quota. Reservation is transactional
+    // (`convex/agentDb.ts`) — if it refuses, no partner call is made.
+    // Explicit type annotation: the action's own return type is declared via
+    // `returns:` above, so tsc tries to infer `reservation` from a chain that
+    // loops through this action — break the loop by naming the shape.
+    const reservation: { ok: boolean; reason: string } = await ctx.runMutation(
+      internal.agentDb.reserveVoiceTranscribe,
+      { visitorKey },
+    );
+    if (!reservation.ok) {
+      return {
+        ok: false as const,
+        reason: "rate-limited" as const,
+        message: reservation.reason,
       };
     }
 

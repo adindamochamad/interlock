@@ -210,17 +210,54 @@ function TwoKeyGate({
 }
 
 /* ---------------- quorum ---------------- */
+// The shape `useVoiceReason` returns, spelled out — see the note in Quorum's
+// prop type for why this isn't `ReturnType<typeof useVoiceReason>`.
+type VoiceReasonPayload = {
+  voiceTranscript: string;
+  voiceAudioId: Id<"_storage">;
+  voiceKeywords: string[];
+};
+type VoiceReasonState =
+  | { kind: "idle" }
+  | { kind: "recording"; since: number }
+  | { kind: "uploading" }
+  | { kind: "transcribing" }
+  | { kind: "done"; payload: VoiceReasonPayload }
+  | { kind: "error"; message: string };
+type VoiceReason = {
+  cfg: { configured: boolean } | undefined;
+  configured: boolean;
+  state: VoiceReasonState;
+  start: () => Promise<void>;
+  stop: () => void;
+  clear: () => void;
+  payload: VoiceReasonPayload | undefined;
+};
+
 // Two-person release, live. This is the panel that is genuinely hard to build
 // without Convex: votes and presence are ordinary documents, and every open
 // browser sees a colleague arrive and their vote land because the queries
 // re-run themselves. There is no socket code here on purpose.
 function Quorum({
-  proposal, sandboxId, busy, onVote,
+  proposal, sandboxId, busy, onVote, voice, reason, setReason,
 }: {
   proposal: Doc<"proposals">;
   sandboxId: string;
   busy: boolean;
   onVote: (d: "approve" | "reject") => void;
+  // Voice panel + typed reason live in the quorum branch too. Without them a
+  // staged-first-screen proposal — the one every judge following the 60-second
+  // script sees — offers no way to leave a reason at all (text or spoken), and
+  // AssemblyAI vanishes from the demo path. Two reviewers who BOTH record
+  // produce the keyword-consensus rule the trust ledger is built to learn.
+  //
+  // `VoiceReason` — typed explicitly rather than as `ReturnType<typeof
+  // useVoiceReason>`, because that forward reference makes tsc give up type
+  // inference for the rest of App.tsx (useVoiceReason is declared later in
+  // the file and its return shape pulls in Convex action generics).
+  voice: VoiceReason;
+  reason: string;
+  setReason: (r: string) => void;
 }) {
   const me = useMemo(() => reviewer(), []);
   const state = useQuery(api.quorum.state, { proposalId: proposal._id });
@@ -298,6 +335,23 @@ function Quorum({
         </p>
       )}
 
+      {/*
+       * Reason inputs — typed + spoken — attached to THIS reviewer's vote.
+       * A voice reason only travels when the vote is a reject (see
+       * `quorum.vote` and the trust ledger's `keywordConsensus`), so leaving
+       * it above both buttons is fine: approving clears its own voice on the
+       * server side, and a reviewer who spoke before changing their mind does
+       * not want their transcript to outlive the rejection.
+       */}
+      <input
+        className="inp"
+        placeholder="decision note (optional)"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        disabled={busy}
+      />
+      <VoiceReasonPanel voice={voice} disabled={busy} />
+
       <div className="acts">
         <button className="act act-reject" disabled={busy} onClick={() => onVote("reject")}>
           {mine?.decision === "reject" ? "Rejected by you" : "Reject — stop the agent"}
@@ -368,7 +422,7 @@ type VoiceState =
   | { kind: "done"; payload: VoicePayload }
   | { kind: "error"; message: string };
 
-function useVoiceReason() {
+function useVoiceReason(visitorKey: string) {
   const cfg = useQuery(api.voice.config, {});
   const generateUploadUrl = useMutation(api.voice.generateUploadUrl);
   const transcribe = useAction(api.voice.transcribe);
@@ -400,7 +454,7 @@ function useVoiceReason() {
           });
           if (!res.ok) throw new Error(`Upload failed: HTTP ${res.status}`);
           const { storageId } = (await res.json()) as { storageId: Id<"_storage"> };
-          const out = await transcribe({ storageId });
+          const out = await transcribe({ storageId, visitorKey });
           if (out.ok) {
             setState({
               kind: "done",
@@ -423,11 +477,28 @@ function useVoiceReason() {
       recorderRef.current = rec;
       rec.start();
       setState({ kind: "recording", since: Date.now() });
-    } catch {
-      setState({
-        kind: "error",
-        message: "Microphone permission denied or unavailable.",
-      });
+    } catch (err) {
+      // getUserMedia throws a DOMException with a `name`: NotAllowedError when
+      // the visitor blocks the prompt, NotFoundError on a machine with no
+      // input, and a handful of others. Translate each into an explanation
+      // that tells the judge what to do — a dead button with "permission
+      // denied" is the exact UI tell this project refuses elsewhere.
+      const name =
+        err && typeof err === "object" && "name" in err
+          ? String((err as { name: unknown }).name)
+          : "";
+      let message = "Microphone is unavailable on this device.";
+      if (name === "NotAllowedError" || name === "SecurityError") {
+        message =
+          "The browser blocked microphone access. Click the mic icon in the address bar to allow it, then press record again. The typed reason is still recorded.";
+      } else if (name === "NotFoundError" || name === "OverconstrainedError") {
+        message =
+          "No microphone was found on this device. The typed reason is still recorded.";
+      } else if (name === "NotReadableError") {
+        message =
+          "Another app is using the microphone. Close it and try again — the typed reason is still recorded.";
+      }
+      setState({ kind: "error", message });
     }
   }
 
@@ -445,7 +516,7 @@ function useVoiceReason() {
 }
 
 function VoiceReasonPanel({ voice, disabled }: {
-  voice: ReturnType<typeof useVoiceReason>;
+  voice: VoiceReason;
   disabled: boolean;
 }) {
   const { cfg, configured, state, start, stop, clear } = voice;
@@ -516,8 +587,12 @@ function Approval({
   const castVote = useMutation(api.quorum.vote);
   const me = useMemo(() => reviewer(), []);
   const rule = useQuery(api.quorum.ruleFor, { proposalId: proposal._id });
-  const voice = useVoiceReason();
-  const [reason, setReason] = useState("");
+  // `me.id` is the per-browser-session key the rest of the public demo uses
+  // (WorkOS subject when signed in). Passing it into useVoiceReason keeps the
+  // AssemblyAI rate limit attributed to the same visitor identity the agent
+  // runs are — one coherent budget per guest.
+  const voice = useVoiceReason(me.id);
+  const [reason, setReason] = useState(""); 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const conf = Math.round((proposal.confidence ?? 0.7) * 100);
@@ -548,7 +623,18 @@ function Approval({
   async function vote(d: "approve" | "reject") {
     setBusy(true); setError(null);
     try {
-      await castVote({ proposalId: proposal._id, reviewerId: me.id, label: me.label, decision: d });
+      // Same shape as `act`: a voice reason is only meaningful on a reject,
+      // and only when this reviewer actually recorded. The server persists
+      // voice on THIS reviewer's row; when both reviewers reject with voice,
+      // `quorum.ts`'s resolver aggregates keywords for `keywordConsensus`.
+      const voicePayload = d === "reject" ? voice.payload : undefined;
+      await castVote({
+        proposalId: proposal._id,
+        reviewerId: me.id,
+        label: me.label,
+        decision: d,
+        ...(voicePayload ?? {}),
+      });
     } catch (e) { setError(e instanceof Error ? e.message : "Vote failed"); }
     finally { setBusy(false); }
   }
@@ -584,7 +670,15 @@ function Approval({
       <CardCitations signalIds={proposal.signalIds} />
 
       {needsQuorum ? (
-        <Quorum proposal={proposal} sandboxId={sandboxId} busy={busy} onVote={vote} />
+        <Quorum
+          proposal={proposal}
+          sandboxId={sandboxId}
+          busy={busy}
+          onVote={vote}
+          voice={voice}
+          reason={reason}
+          setReason={setReason}
+        />
       ) : !authed ? (
         <>
           <input className="inp" placeholder="decision note (optional)" value={reason}
@@ -1016,6 +1110,18 @@ function RuleProvenance() {
             </div>
             {s.citations.length ? (
               <blockquote className="prov-quote">
+                {/* A weak signal — one that can't carry the rule alone — gets a
+                    plainer framing: it is CLOSEST RELATED GUIDANCE from the
+                    source, not a sentence that directly asserts the signal.
+                    This keeps the same honesty rule that governs uncited
+                    signals: a matcher that finds related words is not the
+                    same thing as a source stating the claim, and the UI
+                    should not pretend otherwise. */}
+                {s.weight === "weak" ? (
+                  <span className="prov-weak-lead">
+                    Closest related guidance on this topic:
+                  </span>
+                ) : null}
                 “{s.citations[0].quote}”
                 <a className="prov-src" href={s.citations[0].sourceUrl} target="_blank" rel="noreferrer">
                   — {s.citations[0].sourceTitle}

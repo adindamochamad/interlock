@@ -166,8 +166,20 @@ export const vote = mutation({
     reviewerId: v.string(),
     label: v.string(),
     decision: v.union(v.literal("approve"), v.literal("reject")),
+    // Optional voice reason — the same bundle `proposals.decide` and
+    // `proposals.demoDecide` take, here per-reviewer so two rejections can
+    // BOTH carry a transcript (and its deterministic keywords) into the
+    // learned policy. A voice reason is only meaningful on a reject — the
+    // trust ledger learns only from those — so it is ignored on an approve
+    // vote rather than rejected at the mutation's edge.
+    voiceTranscript: v.optional(v.string()),
+    voiceAudioId: v.optional(v.id("_storage")),
+    voiceKeywords: v.optional(v.array(v.string())),
   },
-  handler: async (ctx, { proposalId, reviewerId, label, decision }) => {
+  handler: async (
+    ctx,
+    { proposalId, reviewerId, label, decision, voiceTranscript, voiceAudioId, voiceKeywords },
+  ) => {
     const proposal = await ctx.db.get(proposalId);
     if (!proposal) throw new Error("Proposal not found");
     if (proposal.status !== "pending") throw new Error("Proposal already decided");
@@ -196,8 +208,22 @@ export const vote = mutation({
         q.eq("proposalId", proposalId).eq("reviewerId", reviewerId),
       )
       .unique();
+    // Only persist the voice bundle when the vote is a reject AND a transcript
+    // is present. An approve vote ignores voice by design (the trust ledger
+    // learns only from rejections), and clearing stale voice on a revoted
+    // approve avoids a transcript outliving the rejection that produced it.
+    const persistVoice = decision === "reject" && !!voiceTranscript;
+    const voiceFields = persistVoice
+      ? { voiceTranscript, voiceAudioId, voiceKeywords }
+      : { voiceTranscript: undefined, voiceAudioId: undefined, voiceKeywords: undefined };
+
     if (mine) {
-      await ctx.db.patch(mine._id, { decision, at: Date.now(), reviewerLabel: label });
+      await ctx.db.patch(mine._id, {
+        decision,
+        at: Date.now(),
+        reviewerLabel: label,
+        ...voiceFields,
+      });
     } else {
       await ctx.db.insert("reviews", {
         proposalId,
@@ -205,6 +231,7 @@ export const vote = mutation({
         reviewerLabel: label,
         decision,
         at: Date.now(),
+        ...voiceFields,
       });
     }
 
@@ -240,6 +267,31 @@ export const vote = mutation({
         .filter((r) => r.decision === (t.outcome === "approved" ? "approve" : "reject"))
         .map((r) => names.get(r.reviewerId) ?? r.reviewerLabel);
 
+      // Aggregate voice reasons from every REJECT row that carried one. The
+      // audit transcript joins each reviewer's line so a later reader sees who
+      // said what; the keywords feed the learned policy's `keywordConsensus`
+      // so two rejections with overlapping tokens produce a stronger rule (one
+      // reviewer's tokens still travel, just without consensus). The audio
+      // storage id is kept only when a single reviewer recorded — an audit row
+      // cannot point at two files in one column honestly.
+      let aggTranscript: string | undefined;
+      let aggAudioId: Id<"_storage"> | undefined;
+      let aggKeywords: string[] | undefined;
+      if (t.outcome === "rejected") {
+        const rejectRows = [...latest.values()]
+          .filter((r) => r.decision === "reject" && r.voiceTranscript)
+          .sort((a, b) => a.at - b.at);
+        if (rejectRows.length > 0) {
+          aggTranscript = rejectRows
+            .map((r) => `${names.get(r.reviewerId) ?? r.reviewerLabel}: "${r.voiceTranscript}"`)
+            .join(" · ");
+          aggKeywords = Array.from(
+            new Set(rejectRows.flatMap((r) => r.voiceKeywords ?? [])),
+          );
+          if (rejectRows.length === 1) aggAudioId = rejectRows[0].voiceAudioId;
+        }
+      }
+
       await ctx.runMutation(internal.proposals.resolveQuorum, {
         proposalId,
         decision: t.outcome === "approved" ? "approve" : "reject",
@@ -248,6 +300,9 @@ export const vote = mutation({
           t.outcome === "approved"
             ? `quorum ${t.approvals}/${t.required} · public demo`
             : `rejected by ${deciding.length === 1 ? "one reviewer" : `${deciding.length} reviewers`} · public demo`,
+        voiceTranscript: aggTranscript,
+        voiceAudioId: aggAudioId,
+        voiceKeywords: aggKeywords,
       });
     } else if (t.approvals >= 1) {
       // Only arm the escalation once there is something to stall ON. A

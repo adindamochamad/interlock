@@ -103,9 +103,12 @@ partner and a feature stops working honestly — dark partners are named as
   bundled, so the SDK loads only when configured; reports are scrubbed in the
   browser first (`src/lib/scrub.ts`, 7 tests); each agent run is a transaction
   with a span per step carrying the browser's trace id (`convex/lib/sentry.ts`).
-- **AssemblyAI** — the rejection reason in the reviewer's **own words**. The
-  approval card shows "Record voice reason (optional)" next to the text field;
-  MediaRecorder captures a short blob in the browser, Convex storage holds it,
+- **AssemblyAI** — the rejection reason in the reviewer's **own words**. Every
+  approval card — both the staged first-screen proposal that needs two keys
+  and the single-reviewer cards further down — shows a decision-note input and
+  a **🎙 Record voice reason (optional)** button directly above the Approve
+  and Reject buttons. MediaRecorder captures a short blob in the browser,
+  Convex storage holds it,
   and a Convex action calls AssemblyAI server-side to transcribe. The
   transcript persists on the `decisions` audit row alongside the audio
   reference. Deterministic keyword extraction (stopwords stripped, lowercased,
@@ -122,11 +125,15 @@ partner and a feature stops working honestly — dark partners are named as
 - **Firecrawl** — sources the gate's rule instead of asserting it. A cached
   crawl of real public payment-fraud guidance (FBI IC3, WEX, ICAEW) attaches,
   to each signal `verdict.ts` checks, the actual sentence a reputable source
-  uses plus its URL — shown in the Proof panel and on the held card. The live
-  crawl on 2027-01-01 returned 13 citations across 3 sources. The honesty rule
+  uses plus its URL — shown in the Proof panel and on the held card.  The live
+  crawl on 2027-01-01 returned 12 citations across 3 sources. The honesty rule
   is enforced in code: a signal no source states is shown **uncited**, not
-  paraphrased into a false citation, and 8 tests pin it (`convex/firecrawl.ts`,
-  `convex/lib/citations.ts`, `tests/citations.test.ts`). The crawl is cached in
+  paraphrased into a false citation, and weak matches — where the source
+  touches the topic but does not assert the signal — render under a plain
+  "Closest related guidance on this topic:" lead rather than as a quote that
+  *supports* the signal. 11 tests pin the contract including the two
+  regression cases that previously slipped past the matcher
+  (`convex/firecrawl.ts`, `convex/lib/citations.ts`, `tests/citations.test.ts`). The crawl is cached in
   Convex and refreshed from the CLI, never per visitor. Remove it and the Proof
   panel loses its provenance.
 
@@ -134,18 +141,25 @@ partner and a feature stops working honestly — dark partners are named as
 
 1. Open the live URL. Click **"Run LIVE agent (Claude)"** and wait ~20s.
 2. Read what the agent wrote — it names the fraudulent invoice and why.
-3. Click **"Reject — stop the agent"**. The run aborts; $83,900 never moves.
-4. Scroll to **Replay** to see what approving would have done, and what the
+3. On the held card, click **🎙 Record voice reason**, say why you're refusing
+   (e.g. *"the bank account changed three days ago and the amount is wrong"*),
+   and click stop. AssemblyAI transcribes it server-side and the keywords show
+   under the transcript. Allow the browser mic prompt; if you block it, a plain
+   message explains how to fix it and the typed reason is still recorded.
+4. Click **"Reject — stop the agent"**. The run aborts; $83,900 never moves;
+   the spoken reason, keywords and audio reference all live on the audit row.
+5. Scroll to **Replay** to see what approving would have done, and what the
    decision cost in seconds.
-5. Click **"+ Run scenario"** and reject once more. Interlock drafts a rule in
-   the **Trust ledger**; click **"Make it a rule"**, then run again — this time
-   it is blocked with no human asked.
-6. **See the realtime for yourself, still with no signup:** on a held release,
+6. Click **"+ Run scenario"** and reject once more *with voice again* — speak
+   a reason that shares words with the first one (e.g. *"same bank change,
+   same wrong amount"*). Interlock drafts a rule in the **Trust ledger**
+   whose rationale names the shared words; click **"Make it a rule"**, then
+   run again — this time it is blocked with nobody asked.
+7. **See the realtime for yourself, still with no signup:** on a held release,
    click **"Copy a link to invite the second reviewer"** and open it in a second
-   window. You are genuinely a
-   second reviewer (identity is per-tab). Vote in one window and watch the other
-   move `0 of 2` → `1 of 2` without a refresh; vote in both and the gate opens
-   in both at once.
+   window. You are genuinely a second reviewer (identity is per-tab). Vote in
+   one window and watch the other move `0 of 2` → `1 of 2` without a refresh;
+   vote in both and the gate opens in both at once.
 
 Prefer not to spend an LLM call? **"+ Run scenario"** runs the same thing
 deterministically, side by side with an unguarded agent that wires the money.

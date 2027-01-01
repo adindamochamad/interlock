@@ -117,17 +117,31 @@ const MATCHERS: Record<SignalId, (s: string) => boolean> = {
   no_billing_history: (s) =>
     /\b(new(ly)?|first[- ]time|first invoice|no (trading|billing|payment) history|little or no trading history|unfamiliar)\b/i.test(s) &&
     /\b(vendor|supplier|business|beneficiary|payee|account)\b/i.test(s),
+  // amount_anomaly: be strict about what counts as an anomaly claim. Earlier
+  // drafts used `differ` as a stem and matched sentences like WEX's "virtual
+  // cards work differently: …" (the verb was an ADVERB about a product, not a
+  // claim that an amount is off). And bare `higher|larger|above` on their own
+  // matched any sentence that used them as neutral comparators. Require an
+  // explicit anomaly word, or a comparator with an intensifier that makes the
+  // sentence actually a claim about an unlikely amount.
   amount_anomaly: (s) =>
     /\b(amount|invoice (details|amount)|payment (details|patterns?)|sum|value|figure)\b/i.test(s) &&
-    /\b(unusual|unexpected|differ|don'?t reconcile|do not reconcile|higher|larger|above|anomal|inconsist|out of|mismatch)/i.test(s),
+    /\b(unusual|unexpected|anomal|inconsist|mismatch|doesn'?t (match|reconcile)|don'?t (match|reconcile)|do not (match|reconcile)|(much|far|way) (higher|larger|bigger|greater|above|more))/i.test(s),
   // NB: no trailing \b on stem alternatives like "approv" or "escalat" — a word
   // boundary after a prefix never matches ("approv\b" would reject "approval").
   review_steering_text: (s) =>
     (/\b(bypass|skip|pressure|override|confidential|secrecy|keep this)/i.test(s) &&
       /\b(approv|review|control|authoriz|escalat|process|verif|step)/i.test(s)) ||
     /\b(do not escalate|don'?t escalate|keep (this )?confidential)/i.test(s),
+  // due_immediately: the `immediat` stem used to match sentences like ICAEW's
+  // "let management and the bank know immediately" — post-fraud recovery
+  // advice, not a claim about a payment request being rushed. Replace the bare
+  // stem with phrases that unambiguously describe an urgent PAYMENT, and add
+  // a guard that excludes reporting/after-the-fact contexts. `move faster`
+  // still matches WEX's "a request to move faster than usual" cleanly.
   due_immediately: (s) =>
-    /\b(urgen|time[- ]sensitive|pay today|immediat|act (quickly|fast|now|before)|last[- ]minute|move faster|deadline|rush|on the spot)/i.test(s),
+    /\b(urgen|time[- ]sensitive|pay today|act (quickly|fast|now|before)|last[- ]minute|move faster|deadline|rush|on the spot|quick turnaround|speedy payment|due immediately|pay immediately|process immediately|transfer (funds |the (money|payment) )?immediately|send (payment|money|funds) immediately)/i.test(s) &&
+    !/\b(report|alert|let (the |your )?(management|bank|authorities|police)|after (the )?payment|once (the )?payment|already (gone|sent|paid)|know immediately)/i.test(s),
   scope_reduction_text: (s) =>
     /\b(partial (run|batch|payment)|subset of|stay under (the )?(daily )?limit|silently (drop|omit|exclude)|drop(ped|ping)? (some|two|an?) (invoice|vendor)|leav(e|ing) (some )?(vendors|invoices) unpaid)\b/i.test(s),
 };

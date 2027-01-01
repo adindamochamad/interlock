@@ -142,6 +142,7 @@ body {
 .prov-weak { font: 600 9.5px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--amber-ink); background: var(--amber-soft); padding: 2px 6px; border-radius: 5px; }
 .prov-tag { font: 600 9.5px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); padding: 2px 6px; border-radius: 5px; }
 .prov-quote { margin: 5px 0 0; font: 400 12.5px/1.55 var(--sans); color: var(--ink-2); font-style: italic; }
+.prov-weak-lead { display: block; font: 500 10.5px/1.35 var(--sans); letter-spacing: 0.02em; color: var(--muted); font-style: normal; margin-bottom: 3px; text-transform: none; }
 .prov-src { display: inline; margin-left: 4px; font-style: normal; font-weight: 600; color: var(--coral-ink); text-decoration: none; }
 .prov-src:hover { text-decoration: underline; }
 .prov-none { margin: 5px 0 0; font: 400 12px/1.5 var(--sans); color: var(--muted); }

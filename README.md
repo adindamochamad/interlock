@@ -14,6 +14,7 @@ answered.
 [**Open the live app**](https://harmless-goat-127.convex.site) ·
 [Build log](hackathon.md) ·
 [What is faked](docs/FAKED.md) ·
+[Drop-in `interlock.gate()`](examples/mastra-integration.ts) ·
 [Demo video, 133s](demo/video/interlock-demo.mp4)
 
 Built for [Build Break](https://buildbreak.sh) on
@@ -22,8 +23,9 @@ Built for [Build Break](https://buildbreak.sh) on
 [Sentry](https://sentry.io), [AssemblyAI](https://assemblyai.com) and
 [Firecrawl](https://firecrawl.dev) — **seven partners, all active** on the live
 deployment (`ASSEMBLYAI_API_KEY` and `FIRECRAWL_API_KEY` are both set, the Proof
-panel shows 13 real citations from FBI IC3, WEX and ICAEW, and the reviewer UI
-accepts voice rejections transcribed by AssemblyAI).
+panel shows 12 real citations from FBI IC3, WEX and ICAEW, and every approval
+card — including the first one a judge sees — offers a voice reason the
+reviewer records in-browser and AssemblyAI transcribes server-side).
 
 > **Reviewing this?** Start with [two minutes with the app](#two-minutes-with-it),
 > then [the proof](#proof-not-promises), then

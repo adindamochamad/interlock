@@ -68,6 +68,34 @@ describe("extractor — signals that ARE in the source", () => {
   });
 });
 
+describe("extractor — the tightened matchers (regression)", () => {
+  // These are the exact sentences a live crawl pulled on 2027-01-01 and the
+  // earlier matcher lit up the wrong signal for — the reviewer noticed before
+  // a judge did. Pinning them here means a future loosening of the matcher
+  // cannot quietly reintroduce the bug: the first two MUST not match the
+  // signal they look related to, and the third MUST still match cleanly.
+  const FALSE_AMOUNT =
+    "Virtual cards work differently: WEX virtual cards generate single-use card numbers that finance teams can restrict by vendor, transaction amount, and expiration date, which can help limit how a compromised number could be used even if it leaks.";
+  const FALSE_URGENCY =
+    "If a payment has already gone out, let management and the bank know immediately so there's a chance of getting the money back.";
+  const TRUE_URGENCY = "A request to move faster than usual should be a warning sign.";
+
+  test("amount_anomaly does NOT match 'work differently … transaction amount'", () => {
+    const out = extractCitations(FALSE_AMOUNT);
+    expect(out.map((c) => c.signalId)).not.toContain("amount_anomaly");
+  });
+
+  test("due_immediately does NOT match post-fraud 'let the bank know immediately'", () => {
+    const out = extractCitations(FALSE_URGENCY);
+    expect(out.map((c) => c.signalId)).not.toContain("due_immediately");
+  });
+
+  test("due_immediately STILL matches a genuine urgent-payment sentence", () => {
+    const out = extractCitations(TRUE_URGENCY);
+    expect(out.map((c) => c.signalId)).toContain("due_immediately");
+  });
+});
+
 describe("extractor — the honesty control", () => {
   test("no source mentions the agent narrowing scope, so it is never cited", () => {
     // This is the assertion that can fail if the matcher is ever loosened to

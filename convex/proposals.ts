@@ -312,8 +312,19 @@ export const resolveQuorum = internalMutation({
     decision: v.union(v.literal("approve"), v.literal("reject")),
     actorId: v.string(),
     actorRole: v.string(),
+    // Aggregated voice reasons from every REJECT review row that carried one
+    // (built in `quorum.vote`'s resolver branch). Passed through so the
+    // learned policy sees the same `voiceKeywords` it would see on a
+    // single-reviewer decision, and the audit row carries a combined
+    // transcript attributed to each reviewer by name.
+    voiceTranscript: v.optional(v.string()),
+    voiceAudioId: v.optional(v.id("_storage")),
+    voiceKeywords: v.optional(v.array(v.string())),
   },
-  handler: async (ctx, { proposalId, decision, actorId, actorRole }) => {
+  handler: async (
+    ctx,
+    { proposalId, decision, actorId, actorRole, voiceTranscript, voiceAudioId, voiceKeywords },
+  ) => {
     const proposal = await ctx.db.get(proposalId);
     if (!proposal) throw new Error("Proposal not found");
     // Re-check under the mutation rather than trusting the caller: two votes
@@ -327,6 +338,9 @@ export const resolveQuorum = internalMutation({
       actorId,
       actorRole,
       undefined,
+      voiceTranscript || voiceKeywords?.length || voiceAudioId
+        ? { voiceTranscript, voiceAudioId, voiceKeywords }
+        : undefined,
     );
   },
 });
