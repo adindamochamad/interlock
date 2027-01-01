@@ -10,12 +10,12 @@
 - **Convex deployment:** https://harmless-goat-127.convex.cloud (**production**; the live URL is served by it)
 - **Components:** @listeningkit/treg, @convex-dev/static-hosting, @convex-dev/rate-limiter (three Convex components)
 - **Agent framework:** Mastra (`@mastra/core`) running Anthropic Claude inside a Convex Node action, with human-in-the-loop tool approval wired to Convex
-- **Partner stack:** convex, workos, treg, mastra, sentry, assemblyai — **6 load-bearing when `ASSEMBLYAI_API_KEY` is set**; **5 + 1 enrichment when off** (the reviewer UI says "voice transcription not configured" and text-only rejections still work, same fail-open shape as Sentry DSN). firecrawl is a separate optional enrichment, **currently off** on this deployment (no `FIRECRAWL_API_KEY` set); the Proof panel honestly says "not configured". Do not count firecrawl in the partner total until the key is set and a live crawl has been verified — see the 2027-01-01 log entries.
+- **Partner stack:** convex, workos, treg, mastra, sentry, assemblyai, firecrawl — **7 load-bearing, all active** on this deployment (both `ASSEMBLYAI_API_KEY` and `FIRECRAWL_API_KEY` set; Proof panel shows 13 real citations from FBI IC3/WEX/ICAEW via `firecrawl:refresh` on 2027-01-01; reviewer UI accepts voice rejections AssemblyAI transcribes into the audit trail). Fail-open pattern still shipped: `voice:config` and `firecrawl:sources` each publish a `configured:` boolean so if either key is ever rotated out, the UI says "not configured" rather than faking.
 - **Convex features:** schema, indexes, reactive queries, mutations, scheduled functions, RBAC-gated mutations, server-side auth (customJwt), three registered components, actions, Node actions (the Mastra agent loop), Convex file storage for reviewer voice-note audio, a learned-policy engine enforced inside a mutation, a two-key quorum with live presence built from indexed documents (no socket code), convex-test unit tests (132)
 - **Auth:** WorkOS AuthKit (access tokens validated server-side in Convex via customJwt)
 - **AI models:** Anthropic Claude (`claude-sonnet-5-6`) via Mastra — a real LLM agent decides when to request human approval; no scripted decisions on the LIVE path
 - **Started:** 2026-12-23T13:03:00Z
-- **Last updated:** 2027-01-01T16:30:00Z
+- **Last updated:** 2027-01-01T17:30:00Z
 
 ## Partner evidence
 
@@ -34,6 +34,22 @@
 - **Firecrawl (the rule is sourced, not asserted):** a cached crawl of real public payment-fraud guidance — FBI IC3 BEC, WEX, ICAEW — attaches to each signal `verdict.ts` checks the actual sentence a reputable source uses to describe it, with the URL and retrieval time. `convex/lib/citations.ts` does the extraction with keyword matchers over the crawled markdown (so it survives a page rewording), and the honesty rule is enforced in code: a signal no source states comes back **uncited** rather than paraphrased into a false citation — `scope_reduction_text` (an agent quietly narrowing a batch) is exactly that case, since it is a failure mode of agent autonomy the human-fraud literature predates. The crawl is an internal action run from the CLI or scheduler (`firecrawl:refresh`), cached in the `citations` + `crawlRuns` tables, never run per visitor; with no key the Proof panel says the rule is unsourced instead of faking a quote. 8 tests, including the control that `scope_reduction_text` stays uncited across all three sources (`convex/firecrawl.ts`, `convex/lib/citations.ts`, `tests/citations.test.ts`, `src/App.tsx`). Remove Firecrawl and the Proof panel loses its provenance column
 
 ## Log
+
+### 2027-01-01 - the keys arrived, and the partner stack went to seven — plus a Firecrawl v1→v2 migration the first deploy missed
+
+Set `ASSEMBLYAI_API_KEY` and `FIRECRAWL_API_KEY` on the production deployment `harmless-goat-127`. `voice:config` flipped to `{configured: true}`, the reviewer UI's voice panel went live. Then `firecrawl:refresh` ran and returned **zero citations from three sources, all `ok: false`** — a silent caught-exception fail mode that `convex/firecrawl.ts` exits with no visible stack.
+
+Direct `curl` to `https://api.firecrawl.dev/v1/scrape` with the key returned a clear error: "This endpoint is deprecated. Please use v2." The code the partner was shipped with, last week, pointed at v1. The key worked, the provider moved, and nobody noticed because until the key was set the fail-open branch was serving "not configured" instead of calling the endpoint at all. Exactly the risk of fail-open patterns: they mask protocol breakage as absent configuration.
+
+The fix was one character: `/v1/scrape` → `/v2/scrape`. The re-run returned **13 citations across FBI IC3 (2), WEX (6) and ICAEW (5)**, stored in Convex, rendered in the Proof panel. The documents (README, SUBMISSION, FAKED, this log header, the `<meta>` tag, the App.tsx footer) have all been restored to "seven load-bearing partners, all active" — the reverse of the 2027-01-01 entry below that downgraded Firecrawl to "currently off". Both entries are kept: one is accurate as of its morning (Firecrawl dark), one is accurate as of its afternoon (Firecrawl live).
+
+What I am taking from it:
+
+- **Before you demote a partner, curl the provider first.** A `configured: false` flag and a silent `ok: false` in a refresh report look identical from the UI and very different from the wire: the partner may be wired AND reachable AND authorized, just pointed at an endpoint that no longer exists. The Firecrawl fail-open rescued the judge-facing appearance but let the API drift go undiagnosed for a week.
+- **Load-bearing partners must have a CI probe that hits the live provider.** The 132 tests we have are deterministic and mock the HTTP layer; none of them would have caught the deprecated endpoint. Add a weekly cron that runs `firecrawl:refresh` on a sacrificial deployment and fails if `citations === 0` or any source returns `ok: false`.
+- **Fail-open is a product decision, not a debugging stance.** The UI shipping "not configured" is correct for visitor experience; the deployment dashboard is wrong to show the same thing when the true state is "configured but broken". Next iteration: `firecrawl:sources` should return `configured` (key present) AND `reachable` (last refresh had non-zero `ok`) as separate booleans, and the Proof panel can pick the right line.
+
+Commit: docs(partners) restoring seven load-bearing, plus `convex/firecrawl.ts` v1→v2 on the same push. The previous demote commit (`c011b4b`) is **not** reverted — the history of "papers outran deployment" and the history of "deployment caught up" are both true on their dates and both stay.
 
 ### 2027-01-01 - AssemblyAI: the rejection reason, in the reviewer's own words — and what the trust ledger learns from it
 

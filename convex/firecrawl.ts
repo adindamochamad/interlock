@@ -23,7 +23,7 @@ import { SIGNAL_CATALOG, SOURCES, extractCitations } from "./lib/citations";
  * single fetch, which that runtime supports.
  */
 
-const SCRAPE_ENDPOINT = "https://api.firecrawl.dev/v1/scrape";
+const SCRAPE_ENDPOINT = "https://api.firecrawl.dev/v2/scrape";
 
 type SourceResult = { url: string; title: string; ok: boolean; citationCount: number };
 type Citation = { signalId: string; quote: string; sourceUrl: string; sourceTitle: string };

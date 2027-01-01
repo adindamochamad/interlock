@@ -19,12 +19,11 @@ answered.
 Built for [Build Break](https://buildbreak.sh) on
 [Convex](https://convex.dev), [WorkOS](https://workos.com),
 [Treg](https://treg.to), [Mastra](https://mastra.ai),
-[Sentry](https://sentry.io) and [AssemblyAI](https://assemblyai.com).
-[Firecrawl](https://firecrawl.dev) is wired as an optional enrichment; this
-deployment does not currently have the Firecrawl key set (the Proof panel
-will say so). AssemblyAI transcribes reviewer voice-reasons when
-`ASSEMBLYAI_API_KEY` is set; without it, the reviewer UI says "voice
-transcription not configured" and text-only rejections still work.
+[Sentry](https://sentry.io), [AssemblyAI](https://assemblyai.com) and
+[Firecrawl](https://firecrawl.dev) — **seven partners, all active** on the live
+deployment (`ASSEMBLYAI_API_KEY` and `FIRECRAWL_API_KEY` are both set, the Proof
+panel shows 13 real citations from FBI IC3, WEX and ICAEW, and the reviewer UI
+accepts voice rejections transcribed by AssemblyAI).
 
 > **Reviewing this?** Start with [two minutes with the app](#two-minutes-with-it),
 > then [the proof](#proof-not-promises), then
@@ -134,7 +133,7 @@ it ever reaches zero, suspect the trap set was bent to fit the rule.
 
 ## The partner stack — what each one actually does
 
-**Six load-bearing** partners when `ASSEMBLYAI_API_KEY` is set; **five load-bearing + one enrichment** when it is not (AssemblyAI is wired to transcribe reviewer voice-reasons and the reviewer UI says "not configured" when the key is absent). A separate enrichment — Firecrawl — is wired to source the gate's rule and is **currently off** on this deployment (the Proof panel will say so). Remove any load-bearing partner and a feature stops working honestly.
+**Seven load-bearing** partners on this deployment, all active. `ASSEMBLYAI_API_KEY` and `FIRECRAWL_API_KEY` are both set; voice rejections are transcribed on the reviewer UI and the Proof panel renders 13 real citations from FBI IC3, WEX and ICAEW pulled on 2027-01-01. Remove any one partner and a feature stops working honestly — dark partners are named as "not configured" in the UI rather than quietly faked (`convex/voice.ts`'s `voice:config` and `convex/firecrawl.ts`'s `firecrawl:sources` each publish a `configured:` boolean the UI reads).
 
 | Partner | What it does in Interlock | Where to look |
 |---|---|---|
@@ -144,7 +143,7 @@ it ever reaches zero, suspect the trap set was bent to fit the rule.
 | **Mastra** | The live agent: a Mastra `Agent` running Anthropic Claude with real tools via `createTool`, inside a Convex Node action. Claude decides to ask. | [`convex/agent.ts`](convex/agent.ts) |
 | **Sentry** | The gate reports its own failures — two `catch` blocks here used to swallow a dead API key silently. The DSN is served by the backend, not bundled, so the SDK loads only when configured and a visitor without one downloads nothing. Every report is scrubbed in the browser first. Each agent run is a transaction with a span per step, carrying the browser's trace id. | [`src/lib/reporting.ts`](src/lib/reporting.ts), [`src/lib/scrub.ts`](src/lib/scrub.ts), [`convex/lib/sentry.ts`](convex/lib/sentry.ts) |
 | **AssemblyAI** | The reviewer's rejection reason **in their own words**. The approval card offers a "Record voice reason (optional)" button; MediaRecorder captures a short blob in the browser, Convex stores it, and a Convex action calls AssemblyAI server-side to transcribe. The transcript lands on the `decisions` audit row; deterministic keywords (stopwords stripped, lowercased, sorted) feed `trustSignals.voiceKeywords` so two rejections whose voice-reasons share meaningful words produce a **stronger** learned rule whose rationale names the shared tokens. With no `ASSEMBLYAI_API_KEY` set the UI says "voice transcription not configured" and text-only rejections still work — same fail-open shape as the Sentry DSN query. | [`convex/voice.ts`](convex/voice.ts), [`convex/lib/keywords.ts`](convex/lib/keywords.ts), [`tests/voice.test.ts`](tests/voice.test.ts) |
-| **Firecrawl** *(optional enrichment — **currently off on this deployment**)* | The code is wired to crawl real public payment-fraud guidance (FBI IC3, WEX, ICAEW) and attach, to each signal `verdict.ts` checks, the actual sentence the source uses plus its URL — shown in the Proof panel and on the held card. With no `FIRECRAWL_API_KEY` set, the panel honestly says "not configured" (open the live URL and you will see this) rather than faking citations, and that is the current state. Set the key on the Convex deployment and the provenance column activates without a code change. | [`convex/firecrawl.ts`](convex/firecrawl.ts), [`convex/lib/citations.ts`](convex/lib/citations.ts), [`tests/citations.test.ts`](tests/citations.test.ts) |
+| **Firecrawl** | **Sources the gate's rule instead of asserting it.** A cached crawl of real, public payment-fraud guidance (FBI IC3, WEX, ICAEW) attaches, to each signal `verdict.ts` checks, the actual sentence a reputable source uses plus its URL — shown in the Proof panel and on the held card. Live crawl on 2027-01-01 returned 13 citations across 3 sources; the cache is kept fresh via `npx convex run firecrawl:refresh`. Signals no source states (the agent silently narrowing a batch) are shown **uncited**, never paraphrased into a false citation — 8 tests pin the honesty rule. Remove Firecrawl and the Proof panel loses its provenance: the rule goes back to being our opinion. | [`convex/firecrawl.ts`](convex/firecrawl.ts), [`convex/lib/citations.ts`](convex/lib/citations.ts), [`tests/citations.test.ts`](tests/citations.test.ts) |
 
 ---
 
